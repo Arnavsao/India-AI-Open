@@ -81,6 +81,8 @@ export function toRestaurantView(restaurant: Restaurant, profile: Profile): Rest
 
 export function toDishView(dish: Dish, restaurant: Restaurant, profile: Profile, rules: Rules): DishView {
   const check = checkDish(rules, dish);
+  // checkDish cannot know the city, so add this warning here. A far dish is not blocked; it just carries its large ETA.
+  const warnings = restaurant.city !== profile.city ? [...check.warnings, "FAR_FROM_ADDRESS"] : check.warnings;
   return {
     id: dish.id,
     name: dish.name,
@@ -93,7 +95,7 @@ export function toDishView(dish: Dish, restaurant: Restaurant, profile: Profile,
     eta_minutes: dishEta(dish, restaurant, profile),
     allowed: check.allowed,
     blocked_reason: check.reason,
-    warnings: check.warnings,
+    warnings,
     within_budget: dish.price <= profile.default_budget,
   };
 }

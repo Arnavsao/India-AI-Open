@@ -99,3 +99,18 @@ test("include_blocked returns disallowed dishes with a reason", () => {
   const all = res.restaurants.flatMap((r) => r.matching_dishes);
   expect(all.some((d) => !d.allowed && d.blocked_reason)).toBe(true);
 });
+
+test("dishes from another city carry FAR_FROM_ADDRESS, stay allowed, and have a large ETA", () => {
+  const p = veg();
+  const rules = effectiveRules(p, {});
+  const res = searchRestaurants(p, rules, { city: "Mumbai", limit: 20 });
+  const dishes = res.restaurants.flatMap((r) => r.matching_dishes);
+  expect(dishes.length).toBeGreaterThan(0);
+  for (const d of dishes) {
+    expect(d.warnings).toContain("FAR_FROM_ADDRESS");
+    expect(d.allowed).toBe(true);
+    expect(d.eta_minutes).toBeGreaterThan(1000);
+  }
+  const home = menuFor(p, rules, "R001");
+  for (const d of home.dishes) expect(d.warnings).not.toContain("FAR_FROM_ADDRESS");
+});
