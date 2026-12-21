@@ -454,10 +454,15 @@ GitHub Actions runs lint, types and tests on every push.
 - Whether the in-memory and HTTP transports for Genie are switchable by an environment
   variable (useful for publishing the measured difference).
 
-## 16. Open, for the owner
+## 16. Decided by the owner (21 Dec)
 
-- Which LLM provider keys are available, and whether any is on a paid tier. Default
-  assumption: a Google AI Studio key for a Gemini Flash-class model, with Groq as the
-  comparison if a key exists. A free-tier key may be throttled by 40 multi-turn evals plus
-  graders on the live link, so the plan must include retry with backoff, batching in the eval
-  runner, and a fallback model.
+- **Design approved.**
+- **LLM: Claude, on a paid-tier Anthropic API key**, through the Vercel AI SDK's Anthropic
+  provider. Start with the fastest current model (Haiku class) as Genie's default and compare
+  it against the next tier up (Sonnet class) in the eval bake-off; the measured numbers decide
+  the final pick. Use prompt caching for the system prompt and tool definitions, since they
+  are identical on every turn. Confirm current model ids, prices and caching behaviour against
+  the Anthropic docs at plan time. Being on a paid tier removes the throttling worry, but the
+  eval runner still retries with backoff and caps concurrency.
+- The key is a server-side secret only: `.env.local` locally (git-ignored) and a Vercel
+  environment variable in production. It never reaches the browser or the repo.
