@@ -35,3 +35,10 @@ test("64 dishes carry a gluten name hint", () => {
 test("checksum is a sha256 hex string", () => {
   expect(catalogueChecksum()).toMatch(/^[0-9a-f]{64}$/);
 });
+
+test("id lookups trim and upper-case the id", () => {
+  expect(getRestaurant(" r001 ")?.id).toBe("R001");
+  expect(getDish("d0001")?.id).toBe("D0001");
+  expect(dishesOf(" r001")).toHaveLength(25);
+  expect(getDish("")).toBeUndefined();
+});

@@ -21,3 +21,14 @@ test("nameHintedAllergens hints only when the tag is absent", () => {
   expect(nameHintedAllergens("Bhel Puri", ["peanut"])).toEqual(["gluten"]);
   expect(nameHintedAllergens("Butter Naan", ["gluten", "dairy"])).toEqual([]);
 });
+
+test("inherited object keys are treated as unknown input", () => {
+  expect(normalizeCity("constructor")).toBeNull();
+  expect(normalizeDiet("toString")).toBeNull();
+  expect(normalizeAllergen("__proto__")).toEqual(["__proto__"]);
+});
+
+test("a blank allergen means no allergen", () => {
+  expect(normalizeAllergen("")).toEqual([]);
+  expect(normalizeAllergen("   ")).toEqual([]);
+});

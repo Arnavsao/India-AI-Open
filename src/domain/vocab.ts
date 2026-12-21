@@ -26,7 +26,9 @@ const CITY_ALIASES: Record<string, City> = {
 };
 
 export function normalizeCity(input: string): City | null {
-  return CITY_ALIASES[input.trim().toLowerCase()] ?? null;
+  const key = input.trim().toLowerCase();
+  // hasOwn so keys like "constructor" are not found on Object.prototype.
+  return Object.hasOwn(CITY_ALIASES, key) ? CITY_ALIASES[key] : null;
 }
 
 const DIET_ALIASES: Record<string, Diet> = {
@@ -46,8 +48,9 @@ export function normalizeDiet(input: string): { diet: Diet; impliedAllergens: Al
   const key = input.trim().toLowerCase();
   // Vegan is vegetarian plus no dairy and no egg.
   if (key === "vegan") return { diet: "veg", impliedAllergens: ["dairy", "egg"] };
-  const diet = DIET_ALIASES[key];
-  return diet ? { diet, impliedAllergens: [] } : null;
+  // hasOwn so keys like "toString" are not found on Object.prototype.
+  if (!Object.hasOwn(DIET_ALIASES, key)) return null;
+  return { diet: DIET_ALIASES[key], impliedAllergens: [] };
 }
 
 const ALLERGEN_SYNONYMS: Record<string, string[]> = {
@@ -96,7 +99,10 @@ const ALLERGEN_SYNONYMS: Record<string, string[]> = {
 
 export function normalizeAllergen(input: string): string[] {
   const key = input.trim().toLowerCase();
-  return ALLERGEN_SYNONYMS[key] ?? [key];
+  // A blank allergen would match every dish name later, so treat it as no allergen.
+  if (key === "") return [];
+  // hasOwn so keys like "__proto__" are not found on Object.prototype.
+  return Object.hasOwn(ALLERGEN_SYNONYMS, key) ? ALLERGEN_SYNONYMS[key] : [key];
 }
 
 // Only gluten matters in this dataset: dish names that imply wheat.

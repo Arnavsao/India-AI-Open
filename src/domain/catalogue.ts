@@ -53,16 +53,21 @@ for (const d of dishes) {
   dishesByRestaurant.set(d.restaurant_id, menu);
 }
 
+// The one place ids are cleaned: trim and upper-case, then an exact lookup.
+function cleanId(id: string): string {
+  return id.trim().toUpperCase();
+}
+
 export function getRestaurant(id: string): Restaurant | undefined {
-  return restaurantById.get(id);
+  return restaurantById.get(cleanId(id));
 }
 
 export function getDish(id: string): Dish | undefined {
-  return dishById.get(id);
+  return dishById.get(cleanId(id));
 }
 
 export function dishesOf(restaurantId: string): Dish[] {
-  return dishesByRestaurant.get(restaurantId) ?? [];
+  return dishesByRestaurant.get(cleanId(restaurantId)) ?? [];
 }
 
 export function restaurantsIn(city: City): Restaurant[] {
