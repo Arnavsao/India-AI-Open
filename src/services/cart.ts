@@ -30,7 +30,7 @@ export interface CartView {
   warnings: string[];
 }
 
-interface CartRows {
+export interface CartRows {
   restaurant_id: string | null;
   constraints: Constraints;
   items: { dish_id: string; quantity: number }[];
@@ -50,7 +50,8 @@ export async function loadCartRows(profile: Profile, tx?: postgres.Sql | postgre
 }
 
 // Turns database rows into the view; names and prices come from the catalogue, never the database.
-function buildView(profile: Profile, rows: CartRows, extraWarnings: string[] = []): CartView {
+// Exported so the order preview shows the cart exactly as view_cart does.
+export function buildView(profile: Profile, rows: CartRows, extraWarnings: string[] = []): CartView {
   const rules = effectiveRules(profile, rows.constraints);
   const items: CartItemView[] = rows.items.map((row) => {
     const dish = getDish(row.dish_id)!;
