@@ -73,8 +73,13 @@ test("two simultaneous placements create exactly one order", async () => {
   const p = await previewOrder(u);
   const results = await Promise.allSettled([placeOrder(u, p.confirmation_id), placeOrder(u, p.confirmation_id)]);
   expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  // The conditional "mark used" update is what serialises the two: the loser is told the id was used.
+  expect(results.find((r) => r.status === "rejected")).toMatchObject({ reason: { code: "CONFIRMATION_USED" } });
   const [{ n }] = await sql`select count(*)::int as n from orders where user_id = ${u.userId}`;
   expect(n).toBe(1);
+  // The loser's cart lock is a plain select, so it leaves no empty cart row behind.
+  const [{ carts }] = await sql`select count(*)::int as carts from carts where user_id = ${u.userId}`;
+  expect(carts).toBe(0);
 });
 
 test("two confirmations for one cart, placed at once, still create exactly one order (R22)", async () => {
@@ -83,12 +88,36 @@ test("two confirmations for one cart, placed at once, still create exactly one o
   await addToCart(u, "D0001");
   const p1 = await previewOrder(u);
   const p2 = await previewOrder(u);
-  // Different ids, so only the cart lock and the hash check under it can stop the second order.
+  // Different ids, so the "mark used" update passes for both; the hash check under the cart lock stops the second.
   const results = await Promise.allSettled([placeOrder(u, p1.confirmation_id), placeOrder(u, p2.confirmation_id)]);
   expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
   expect(results.find((r) => r.status === "rejected")).toMatchObject({ reason: { code: "CONFIRMATION_STALE" } });
   const [{ n }] = await sql`select count(*)::int as n from orders where user_id = ${u.userId}`;
   expect(n).toBe(1);
+  // The loser's "mark used" write was rolled back with its transaction, so only one id is used.
+  const [{ used }] = await sql`
+    select count(*)::int as used from order_confirmations where user_id = ${u.userId} and used_at is not null`;
+  expect(used).toBe(1);
+});
+
+test("a cart read that does not hang together is a typed CONFIRMATION_STALE, never a crash", async () => {
+  vi.setSystemTime(T0);
+  const u = await makeUser({ diet: "nonveg" });
+  await addToCart(u, "D0001");
+  const p = await previewOrder(u);
+  // Each update fakes what a racing write could leave between two reads: items with no restaurant,
+  // items under another restaurant, and the cart gone altogether.
+  await sql`update carts set restaurant_id = null where user_id = ${u.userId}`;
+  await expect(placeOrder(u, p.confirmation_id)).rejects.toMatchObject({
+    code: "CONFIRMATION_STALE",
+    hint: "The cart changed. Call preview_order again.",
+  });
+  await sql`update carts set restaurant_id = 'R002' where user_id = ${u.userId}`;
+  await expect(placeOrder(u, p.confirmation_id)).rejects.toMatchObject({ code: "CONFIRMATION_STALE" });
+  await sql`delete from carts where user_id = ${u.userId}`;
+  await expect(placeOrder(u, p.confirmation_id)).rejects.toMatchObject({ code: "CONFIRMATION_STALE" });
+  const [{ n }] = await sql`select count(*)::int as n from orders where user_id = ${u.userId}`;
+  expect(n).toBe(0);
 });
 
 test("above 2000 the first attempt always fails, flag or no flag", async () => {

@@ -59,6 +59,12 @@ function hashCart(profile: Profile, rows: CartRows): string {
   return cartHash(items, { address_line: profile.address_line, lat: profile.lat, lng: profile.lng });
 }
 
+// The cart header and its items are read in two statements. If they disagree (no restaurant, another
+// restaurant, an unknown dish, or no items at all), the cart changed in between and is not the one previewed.
+function cartHangsTogether(rows: CartRows): boolean {
+  return rows.items.length > 0 && rows.items.every((i) => getDish(i.dish_id)?.restaurant_id === rows.restaurant_id);
+}
+
 // The guardrails an order must pass, run at preview and again at placement.
 function checkCart(profile: Profile, rows: CartRows, view: CartView): void {
   // A cart with dishes always has its restaurant set (cart.ts writes them together).
@@ -121,7 +127,7 @@ function reconfirmationError(reasons: ("OVER_2000" | "OVER_BUDGET")[], total: nu
   );
 }
 
-// Used twice in placeOrder: before the challenge and again under the cart lock.
+// Used in placeOrder before the challenge and again under the cart lock.
 function staleError(): DomainError {
   return new DomainError(
     "CONFIRMATION_STALE",
@@ -250,7 +256,7 @@ export async function placeOrder(
   }
   // 4. The id is proof of one exact cart, at those prices, to that address; any change since voids it.
   const rows = await loadCartRows(current);
-  if (hashCart(current, rows) !== confirmation.cart_hash) throw staleError();
+  if (!cartHangsTogether(rows) || hashCart(current, rows) !== confirmation.cart_hash) throw staleError();
   // 5 and 6. The restaurant must still be open, and every dish must pass the profile as it is now.
   const view = buildView(current, rows);
   checkCart(current, rows, view);
@@ -270,12 +276,10 @@ export async function placeOrder(
   const orderId = "ord_" + randomBytes(9).toString("base64url");
   return sql.begin(async (tx) => {
     // Lock the cart: an add_to_cart or a second place_order for this user now waits for this one.
+    // A plain select, so a missing cart is not re-created; it just locks nothing.
     await tx`select 1 from carts where user_id = ${current.userId} for update`;
-    const locked = await loadCartRows(current, tx);
-    // 8. Check the hash again under the lock, so the cart cannot change between the check and the order.
-    if (hashCart(current, locked) !== confirmation.cart_hash) throw staleError();
 
-    // 9. Mark the id used only if it is still unused: of two simultaneous calls, exactly one gets a row back.
+    // 8. Mark the id used only if it is still unused: of two simultaneous calls, exactly one gets a row back.
     const marked = await tx`
       update order_confirmations set used_at = ${now}
       where id = ${confirmation.id} and used_at is null
@@ -283,6 +287,11 @@ export async function placeOrder(
     if (marked.length === 0) {
       throw new DomainError("CONFIRMATION_USED", "This confirmation id has already placed an order.", "Call track_order to see it.");
     }
+
+    // 9. Check the cart again under the lock, so it cannot change between the check and the order.
+    // Throwing here rolls the transaction back, so the id is not left marked used.
+    const locked = await loadCartRows(current, tx);
+    if (!cartHangsTogether(locked) || hashCart(current, locked) !== confirmation.cart_hash) throw staleError();
 
     const lockedView = buildView(current, locked);
     const restaurant = getRestaurant(locked.restaurant_id!)!;
