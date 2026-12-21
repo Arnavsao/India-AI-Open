@@ -29,6 +29,9 @@ export default defineConfig({
           include: ["tests/traps/**/*.test.ts"],
           fileParallelism: false,
           testTimeout: 30000,
+          // Vite sets BASE_URL to its own base path ("/") in every test worker, which would hide the
+          // server address given on the command line; this hands that address through instead.
+          env: { BASE_URL: process.env.BASE_URL ?? "" },
         },
       },
     ],

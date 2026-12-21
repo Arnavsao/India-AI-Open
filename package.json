@@ -10,7 +10,7 @@
     "lint": "eslint",
     "test": "vitest run --project unit",
     "test:int": "vitest run --project integration",
-    "test:traps": "vitest run --project traps",
+    "test:traps": "vitest run --project traps --reporter=default",
     "typecheck": "tsc --noEmit",
     "seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts"
   },
