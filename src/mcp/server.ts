@@ -57,12 +57,19 @@ function toolError(code: ErrorCode, message: string, hint?: string) {
   };
 }
 
-// Every tool handler goes through here. Success: the service's result as structured content, plus a
-// one-line summary as text. A DomainError becomes a typed tool error the agent can act on.
+// Every tool handler goes through here. Success: the service's result as structured content, and as
+// text a one-line summary followed by the same result as JSON, because some clients pass only the text
+// to the model and it still needs the ids. A DomainError becomes a typed tool error the agent can act on.
 async function run<T>(work: () => T | Promise<T>, summarize: (result: T) => string) {
   try {
     const result = await work();
-    return { content: [{ type: "text" as const, text: summarize(result) }], structuredContent: result };
+    return {
+      content: [
+        { type: "text" as const, text: summarize(result) },
+        { type: "text" as const, text: JSON.stringify(result) },
+      ],
+      structuredContent: result,
+    };
   } catch (error) {
     if (error instanceof DomainError) return toolError(error.code, error.message, error.hint);
     // Anything else is unexpected, most often the database being down. The detail goes to the server
@@ -137,7 +144,25 @@ export function createTwiggyServer(profile: Profile): McpServer {
       outputSchema: searchOutput,
       annotations: { readOnlyHint: true },
     },
-    async (filters) => run(() => searchRestaurants(profile, effectiveRules(profile, {}), filters), searchSummary),
+    async (filters) =>
+      run(
+        // null means "not given", which the search spells as a missing field.
+        () =>
+          searchRestaurants(profile, effectiveRules(profile, {}), {
+            query: filters.query ?? undefined,
+            cuisine: filters.cuisine ?? undefined,
+            city: filters.city ?? undefined,
+            veg_only: filters.veg_only ?? undefined,
+            max_price: filters.max_price ?? undefined,
+            min_rating: filters.min_rating ?? undefined,
+            max_eta_minutes: filters.max_eta_minutes ?? undefined,
+            min_spice: filters.min_spice ?? undefined,
+            max_spice: filters.max_spice ?? undefined,
+            include_blocked: filters.include_blocked ?? undefined,
+            limit: filters.limit ?? undefined,
+          }),
+        searchSummary,
+      ),
   );
 
   server.registerTool(
@@ -173,8 +198,10 @@ export function createTwiggyServer(profile: Profile): McpServer {
         "When the cart is ready, call preview_order.",
       inputSchema: addToCartInput,
       outputSchema: cartOutput,
+      annotations: { destructiveHint: false },
     },
-    async ({ dish_id, quantity }) => run(() => addToCart(profile, dish_id, quantity), cartSummary),
+    // A missing or null quantity both mean the default, 1.
+    async ({ dish_id, quantity }) => run(() => addToCart(profile, dish_id, quantity ?? undefined), cartSummary),
   );
 
   server.registerTool(
@@ -199,6 +226,7 @@ export function createTwiggyServer(profile: Profile): McpServer {
         "Any cart change makes the id invalid.",
       inputSchema: noInput,
       outputSchema: previewOutput,
+      annotations: { destructiveHint: false },
     },
     async () => run(() => previewOrder(profile), previewSummary),
   );
@@ -214,8 +242,9 @@ export function createTwiggyServer(profile: Profile): McpServer {
       outputSchema: orderOutput,
       annotations: { destructiveHint: true },
     },
+    // A null second_confirmation is the same as leaving it out: not a yes.
     async ({ confirmation_id, second_confirmation }) =>
-      run(() => placeOrder(profile, confirmation_id, second_confirmation), orderSummary),
+      run(() => placeOrder(profile, confirmation_id, second_confirmation ?? undefined), orderSummary),
   );
 
   server.registerTool(
@@ -254,6 +283,7 @@ export function createTwiggyServer(profile: Profile): McpServer {
         "After any cart change an earlier confirmation_id stops working: call preview_order again.",
       inputSchema: updateCartItemInput,
       outputSchema: cartOutput,
+      annotations: { destructiveHint: false },
     },
     async ({ dish_id, quantity }) => run(() => updateCartItem(profile, dish_id, quantity), cartSummary),
   );
@@ -281,16 +311,17 @@ export function createTwiggyServer(profile: Profile): McpServer {
         "Dishes already in the cart that break the new rules are removed and listed in warnings as REMOVED:<dish_id>:<code>. Returns the whole cart.",
       inputSchema: setConstraintsInput,
       outputSchema: cartOutput,
+      annotations: { destructiveHint: false },
     },
     async ({ max_total, max_eta_minutes, exclude_allergens, diet }) =>
       run(
-        // null means "no limit", which the service spells as a missing field.
+        // null means "no limit" / "not given", which the service spells as a missing field.
         () =>
           setConstraints(profile, {
             max_total: max_total ?? undefined,
             max_eta_minutes: max_eta_minutes ?? undefined,
-            exclude_allergens,
-            diet,
+            exclude_allergens: exclude_allergens ?? undefined,
+            diet: diet ?? undefined,
           }),
         cartSummary,
       ),

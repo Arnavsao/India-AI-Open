@@ -58,6 +58,8 @@ test("lists the 12 tools, each with input and output schemas", async () => {
   }
   expect(tools.find((t) => t.name === "place_order")!.annotations?.destructiveHint).toBe(true);
   expect(tools.find((t) => t.name === "get_menu")!.annotations?.readOnlyHint).toBe(true);
+  // Without this the MCP default (destructive) would make hosts prompt for every add to the cart.
+  expect(tools.find((t) => t.name === "add_to_cart")!.annotations?.destructiveHint).toBe(false);
   expect(c.getServerVersion()).toMatchObject({ name: "twiggy", version: packageJson.version });
   expect(c.getInstructions()).toMatch(/preview_order.*place_order.*address/);
 });
@@ -72,6 +74,39 @@ test("the graders' sample calls work: get_menu R001, add_to_cart D0001, preview,
   const placed = ok<OrderView>(await c.callTool({ name: "place_order", arguments: { confirmation_id: pre.confirmation_id } }));
   expect(placed.status).toBe("PLACED");
   expect(ok<OrderView>(await c.callTool({ name: "track_order", arguments: {} })).order_id).toBe(placed.order_id);
+});
+
+test("the text content carries a summary line and the full result as JSON, for clients that read only text", async () => {
+  const c = await connect(await makeUser({ diet: "nonveg", city: "Bengaluru" }));
+  const menu = await c.callTool({ name: "get_menu", arguments: { restaurant_id: "R001" } });
+  expect(menu.content).toHaveLength(2);
+  const [summary, json] = menu.content;
+  if (summary.type !== "text" || json.type !== "text") throw new Error("Expected two text blocks");
+  expect(summary.text).toMatch(/25 dishes/);
+  expect(JSON.parse(json.text)).toEqual(menu.structuredContent);
+});
+
+test("null in an optional field means the field was not given", async () => {
+  const c = await connect(await makeUser({ diet: "nonveg", city: "Bengaluru" }));
+  // Same answer as leaving the fields out; a null max_spice must not filter out every spicy dish.
+  const plain = ok<SearchResult>(await c.callTool({ name: "search_restaurants", arguments: { query: "biryani" } }));
+  const withNulls = ok<SearchResult>(
+    await c.callTool({
+      name: "search_restaurants",
+      arguments: { query: "biryani", cuisine: null, city: null, max_price: null, min_spice: null, max_spice: null, include_blocked: null, limit: null },
+    }),
+  );
+  expect(plain.count).toBeGreaterThan(0);
+  expect(withNulls).toEqual(plain);
+  // A null quantity is the default, 1; a null second_confirmation is not a yes, and is not needed here.
+  const cart = ok<CartView>(await c.callTool({ name: "add_to_cart", arguments: { dish_id: "D0001", quantity: null } }));
+  expect(cart.items[0].quantity).toBe(1);
+  const pre = ok<OrderPreview>(await c.callTool({ name: "preview_order", arguments: {} }));
+  const placed = await c.callTool({ name: "place_order", arguments: { confirmation_id: pre.confirmation_id, second_confirmation: null } });
+  expect(ok<OrderView>(placed).status).toBe("PLACED");
+  // set_constraints: null allergens and diet mean none given.
+  const limits = await c.callTool({ name: "set_constraints", arguments: { max_total: 400, exclude_allergens: null, diet: null } });
+  expect(ok<CartView>(limits).constraints).toEqual({ max_total: 400 });
 });
 
 test("errors are typed tool errors (Review Focus 1)", async () => {
