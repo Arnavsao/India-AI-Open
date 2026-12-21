@@ -24,12 +24,16 @@ test("add, increment, view", async () => {
 test("guardrails block at add", async () => {
   const peanutDish = dishesOf("R001").find((d) => d.allergens.includes("peanut"))!;
   const nonveg = allDishes().find((d) => d.veg_type === "nonveg" && getRestaurant(d.restaurant_id)!.is_open)!;
-  await expect(addToCart(await makeUser({ allergens: ["peanut"] }), peanutDish.id)).rejects.toMatchObject({
-    code: "ALLERGEN_BLOCKED",
-  });
-  await expect(addToCart(await makeUser({ diet: "veg" }), nonveg.id)).rejects.toMatchObject({ code: "DIET_BLOCKED" });
-  const u = await makeUser({ diet: "veg" });
-  expect((await getCart(u)).items).toHaveLength(0);
+  const allergic = await makeUser({ allergens: ["peanut"] });
+  await expect(addToCart(allergic, peanutDish.id)).rejects.toMatchObject({ code: "ALLERGEN_BLOCKED" });
+  const vegUser = await makeUser({ diet: "veg" });
+  await expect(addToCart(vegUser, nonveg.id)).rejects.toMatchObject({ code: "DIET_BLOCKED" });
+  // The same users that were refused must still have empty carts.
+  for (const u of [allergic, vegUser]) {
+    const c = await getCart(u);
+    expect(c.items).toHaveLength(0);
+    expect(c.restaurant).toBeNull();
+  }
 });
 
 test("closed restaurant, second restaurant, bad ids and quantities", async () => {
@@ -104,4 +108,56 @@ test("clearCart keeps the stated constraints", async () => {
 test("setConstraints rejects a negative max_total", async () => {
   const u = await makeUser();
   await expect(setConstraints(u, { max_total: -5 })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+});
+
+test("updateCartItem increases re-check budget and ETA, and failures change nothing", async () => {
+  const u = await makeUser({ diet: "nonveg" });
+  await setConstraints(u, { max_total: 400 });
+  await addToCart(u, "D0001");
+  await expect(updateCartItem(u, "D0001", 2)).rejects.toMatchObject({ code: "BUDGET_EXCEEDED" });
+  for (const q of [-1, 1.5, 51]) {
+    await expect(updateCartItem(u, "D0001", q)).rejects.toMatchObject({ code: "INVALID_QUANTITY" });
+  }
+  // ETA does not grow with quantity, so lower the limit below the current ETA, then try to increase.
+  await setConstraints(u, { max_eta_minutes: 5 });
+  await expect(updateCartItem(u, "D0001", 2)).rejects.toMatchObject({ code: "ETA_EXCEEDED" });
+  const c = await getCart(u);
+  expect(c.items[0].quantity).toBe(1);
+  expect(c.total).toBe(343);
+});
+
+test("setConstraints: null or empty unsets, and bad values are rejected", async () => {
+  const u = await makeUser({ diet: "nonveg" });
+  await setConstraints(u, { max_total: 400 });
+  const c = await setConstraints(u, {});
+  expect(c.constraints).not.toHaveProperty("max_total");
+  expect((await addToCart(u, "D0001", 2)).total).toBe(686);
+  await clearCart(u);
+  await setConstraints(u, { max_eta_minutes: 5 });
+  expect((await setConstraints(u, { max_eta_minutes: null as unknown as undefined })).constraints).toEqual({});
+  for (const bad of [{ max_eta_minutes: 0 }, { max_total: 1.5 }, { max_total: "400" as unknown as number }]) {
+    await expect(setConstraints(u, bad)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  }
+});
+
+test("setConstraints removes dishes a stricter diet forbids", async () => {
+  const u = await makeUser({ diet: "nonveg" });
+  await addToCart(u, "D0002"); // Chettinad Chicken, nonveg
+  const c = await setConstraints(u, { diet: "veg" });
+  expect(c.items).toHaveLength(0);
+  expect(c.restaurant).toBeNull();
+  expect(c.warnings).toContain("REMOVED:D0002:DIET_BLOCKED");
+});
+
+test("setConstraints vegan also excludes dairy", async () => {
+  const u = await makeUser({ diet: "nonveg" });
+  const dairy = allDishes().find(
+    (d) => d.veg_type === "veg" && d.allergens.includes("dairy") && getRestaurant(d.restaurant_id)!.is_open,
+  )!;
+  await addToCart(u, dairy.id);
+  const c = await setConstraints(u, { diet: "vegan" as unknown as "veg" });
+  expect(c.constraints.exclude_allergens).toEqual(expect.arrayContaining(["dairy", "egg"]));
+  expect(c.items).toHaveLength(0);
+  expect(c.restaurant).toBeNull();
+  expect(c.warnings).toContain(`REMOVED:${dairy.id}:ALLERGEN_BLOCKED`);
 });
