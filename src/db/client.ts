@@ -9,11 +9,16 @@ if (!process.env.DATABASE_URL) {
 // fast with an error naming "missing-database-url.invalid".
 const url = process.env.DATABASE_URL || "postgres://missing-database-url.invalid/postgres";
 
-// `let` so tests can swap the connection (Task 10). Always use the imported `sql` at call time; never copy it.
-// eslint-disable-next-line prefer-const -- reassigned by the test-only swap added in Task 10
+// `let` so a test can swap the connection (see __setSqlForTests). Always use the imported `sql` at call time; never copy it.
 export let sql = postgres(url, {
   prepare: false, // required for Supabase's connection pooler
   max: 5,
   connect_timeout: 5, // seconds
   idle_timeout: 20, // seconds
 });
+
+// Test only: points every service at another connection, e.g. a dead port to simulate the database being down.
+// The caller must put the real one back. Never called by app code.
+export function __setSqlForTests(next: postgres.Sql): void {
+  sql = next;
+}

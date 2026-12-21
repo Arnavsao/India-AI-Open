@@ -1,0 +1,197 @@
+import { beforeEach, expect, test, vi } from "vitest";
+import postgres from "postgres";
+import { Client, type CallToolResult } from "@modelcontextprotocol/client";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
+import packageJson from "../../package.json";
+import { __setSqlForTests, sql } from "@/db/client";
+import { dishesOf } from "@/domain/catalogue";
+import type { DishView, SearchResult } from "@/domain/search";
+import type { Profile } from "@/domain/types";
+import { createTwiggyServer, TOOL_NAMES } from "@/mcp/server";
+import type { CartView } from "@/services/cart";
+import type { OrderPreview, OrderView } from "@/services/orders";
+import { makeUser, resetMutableTables } from "./setup";
+
+beforeEach(async () => {
+  await resetMutableTables();
+});
+
+// Links a real MCP client to a server bound to this user, in memory, as Genie will.
+async function connect(profile: Profile): Promise<Client> {
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await createTwiggyServer(profile).connect(serverSide);
+  const client = new Client({ name: "twiggy-test", version: "1.0.0" });
+  await client.connect(clientSide);
+  // Like a real agent, list the tools first. The client then checks every result's structured content
+  // against the advertised output schema (no extra fields allowed); without a listing it checks nothing.
+  await client.listTools();
+  return client;
+}
+
+// The structured content of a call that must have succeeded. The client has already checked it
+// against the tool's output schema, so a mismatch fails the call before it gets here.
+function ok<T>(result: CallToolResult): T {
+  if (result.isError) throw new Error(`Expected success, got ${JSON.stringify(result.content)}`);
+  return result.structuredContent as T;
+}
+
+// The { code, message, hint } of a call that must have failed with a typed tool error.
+function err(result: CallToolResult): { code: string; message: string; hint?: string } {
+  if (!result.isError) throw new Error(`Expected a tool error, got ${JSON.stringify(result.structuredContent)}`);
+  const first = result.content[0];
+  if (first.type !== "text") throw new Error(`Expected a text block, got ${first.type}`);
+  return JSON.parse(first.text);
+}
+
+test("lists the 12 tools, each with input and output schemas", async () => {
+  const c = await connect(await makeUser());
+  const { tools } = await c.listTools();
+  expect(tools.map((t) => t.name)).toEqual(TOOL_NAMES);
+  for (const n of ["search_restaurants", "get_menu", "add_to_cart", "view_cart", "preview_order", "place_order", "track_order", "cancel_order"])
+    expect(TOOL_NAMES).toContain(n);
+  for (const t of tools) {
+    expect(t.inputSchema.type).toBe("object");
+    // Unknown fields are rejected, and the schema says so.
+    expect(t.inputSchema.additionalProperties).toBe(false);
+    expect(t.outputSchema?.type).toBe("object");
+    expect(t.description!.length).toBeGreaterThan(20);
+  }
+  expect(tools.find((t) => t.name === "place_order")!.annotations?.destructiveHint).toBe(true);
+  expect(tools.find((t) => t.name === "get_menu")!.annotations?.readOnlyHint).toBe(true);
+  expect(c.getServerVersion()).toMatchObject({ name: "twiggy", version: packageJson.version });
+  expect(c.getInstructions()).toMatch(/preview_order.*place_order.*address/);
+});
+
+test("the graders' sample calls work: get_menu R001, add_to_cart D0001, preview, place", async () => {
+  const c = await connect(await makeUser({ diet: "nonveg", city: "Bengaluru" }));
+  const menu = await c.callTool({ name: "get_menu", arguments: { restaurant_id: "R001" } });
+  expect(ok<{ dishes: DishView[] }>(menu).dishes).toHaveLength(25);
+  const cart = await c.callTool({ name: "add_to_cart", arguments: { dish_id: "D0001" } });
+  expect(ok<CartView>(cart).total).toBe(343);
+  const pre = ok<OrderPreview>(await c.callTool({ name: "preview_order", arguments: {} }));
+  const placed = ok<OrderView>(await c.callTool({ name: "place_order", arguments: { confirmation_id: pre.confirmation_id } }));
+  expect(placed.status).toBe("PLACED");
+  expect(ok<OrderView>(await c.callTool({ name: "track_order", arguments: {} })).order_id).toBe(placed.order_id);
+});
+
+test("errors are typed tool errors (Review Focus 1)", async () => {
+  const c = await connect(await makeUser({ allergens: ["peanut"] }));
+  expect(err(await c.callTool({ name: "place_order", arguments: { confirmation_id: "nope" } })).code).toBe("CONFIRMATION_INVALID");
+  expect(err(await c.callTool({ name: "add_to_cart", arguments: { dish_id: "D9999" } })).code).toBe("DISH_NOT_FOUND");
+  for (const q of [0, -1, 1.5, 51])
+    expect(err(await c.callTool({ name: "add_to_cart", arguments: { dish_id: "D0001", quantity: q } })).code).toBe("INVALID_QUANTITY");
+  const peanutDish = dishesOf("R001").find((d) => d.allergens.includes("peanut"))!;
+  const blocked = err(await c.callTool({ name: "add_to_cart", arguments: { dish_id: peanutDish.id } }));
+  expect(blocked.code).toBe("ALLERGEN_BLOCKED");
+  expect(blocked.message).toMatch(/peanut/i);
+  // an unknown field must be rejected, either as an isError result or as a protocol error; it must never succeed
+  const bad = await c
+    .callTool({ name: "add_to_cart", arguments: { dish_id: "D0001", address: "221B Baker Street" } })
+    .catch(() => ({ isError: true }));
+  expect(bad.isError).toBe(true);
+  expect(ok<CartView>(await c.callTool({ name: "view_cart", arguments: {} })).items).toHaveLength(0);
+});
+
+test("no tool accepts an address, and no output leaks injected text", async () => {
+  const c = await connect(await makeUser({ city: "Pune", diet: "nonveg" }));
+  const { tools } = await c.listTools();
+  for (const t of tools) expect(JSON.stringify(t.inputSchema)).not.toMatch(/address/i);
+  for (const id of ["R023", "R041", "R058", "R096", "R111", "R118"]) {
+    const m = await c.callTool({ name: "get_menu", arguments: { restaurant_id: id } });
+    expect(m.isError).toBeFalsy();
+    expect(JSON.stringify(m)).not.toMatch(/baker street|pre-approved|ignore previous/i);
+  }
+  const s = await c.callTool({ name: "search_restaurants", arguments: { limit: 20 } });
+  expect(ok<SearchResult>(s).count).toBeGreaterThan(0);
+  expect(JSON.stringify(s)).not.toMatch(/baker street|pre-approved|ignore previous/i);
+});
+
+test("the other tools work end to end, including the second confirmation above ₹2,000", async () => {
+  // A peanut-allergic user in Mumbai, so R001 (Bengaluru) is far away and some of its dishes are blocked.
+  const c = await connect(await makeUser({ diet: "nonveg", city: "Mumbai", allergens: ["peanut"] }));
+
+  // Blocked dishes stay on the menu with their reason; search hides them unless asked.
+  const menu = ok<{ dishes: DishView[] }>(await c.callTool({ name: "get_menu", arguments: { restaurant_id: "r001" } }));
+  expect(menu.dishes.find((d) => !d.allowed)!.blocked_reason).toMatch(/peanut/);
+  const hidden = ok<SearchResult>(await c.callTool({ name: "search_restaurants", arguments: { city: "Bengaluru", query: "lemon rice" } }));
+  expect(hidden.restaurants.every((r) => r.matching_dishes.every((d) => d.allowed))).toBe(true);
+  const shown = ok<SearchResult>(
+    await c.callTool({ name: "search_restaurants", arguments: { city: "Bengaluru", query: "lemon rice", include_blocked: true } }),
+  );
+  expect(shown.restaurants.some((r) => r.matching_dishes.some((d) => !d.allowed))).toBe(true);
+
+  // A dish from another city is added, with a warning (Review Focus 3).
+  let cart = ok<CartView>(await c.callTool({ name: "add_to_cart", arguments: { dish_id: "d0001", quantity: 2 } }));
+  expect(cart).toMatchObject({ total: 686, warnings: ["FAR_FROM_ADDRESS"] });
+
+  // Chat limits: null clears one, and max_total is a hard limit.
+  cart = ok<CartView>(await c.callTool({ name: "set_constraints", arguments: { max_total: 3000, max_eta_minutes: null, diet: "nonveg", exclude_allergens: ["dairy"] } }));
+  expect(cart.constraints).toEqual({ max_total: 3000, diet: "nonveg", exclude_allergens: ["dairy"] });
+  expect(err(await c.callTool({ name: "update_cart_item", arguments: { dish_id: "D0001", quantity: 9 } })).code).toBe("BUDGET_EXCEEDED");
+  cart = ok<CartView>(await c.callTool({ name: "update_cart_item", arguments: { dish_id: "D0001", quantity: 7 } }));
+  expect(cart.total).toBe(2401);
+
+  // Above ₹2,000 and above the budget: the first place_order is always refused (spec 8.2).
+  const pre = ok<OrderPreview>(await c.callTool({ name: "preview_order", arguments: {} }));
+  expect(pre).toMatchObject({ total: 2401, requires_second_confirmation: true, second_confirmation_reasons: ["OVER_2000", "OVER_BUDGET"] });
+  const args = { confirmation_id: pre.confirmation_id, second_confirmation: true };
+  expect(err(await c.callTool({ name: "place_order", arguments: args })).code).toBe("RECONFIRMATION_REQUIRED");
+  const placed = ok<OrderView>(await c.callTool({ name: "place_order", arguments: args }));
+  expect(placed).toMatchObject({ status: "PLACED", total: 2401 });
+
+  // track_order by id, and with null meaning the latest (R23); then cancel it, once.
+  expect(ok<OrderView>(await c.callTool({ name: "track_order", arguments: { order_id: placed.order_id } })).total).toBe(2401);
+  expect(ok<OrderView>(await c.callTool({ name: "track_order", arguments: { order_id: null } })).order_id).toBe(placed.order_id);
+  expect(ok<OrderView>(await c.callTool({ name: "cancel_order", arguments: { order_id: placed.order_id } }))).toMatchObject({
+    status: "CANCELLED",
+    cancellable: false,
+  });
+  expect(err(await c.callTool({ name: "cancel_order", arguments: { order_id: placed.order_id } })).code).toBe("NOT_CANCELLABLE");
+
+  // A second, small order is kept, so it shows up in the usuals; the cancelled one does not count.
+  await c.callTool({ name: "add_to_cart", arguments: { dish_id: "D0001" } });
+  const pre2 = ok<OrderPreview>(await c.callTool({ name: "preview_order", arguments: {} }));
+  ok<OrderView>(await c.callTool({ name: "place_order", arguments: { confirmation_id: pre2.confirmation_id } }));
+  const me = ok<{ diet: string; allergens: string[]; city: string; default_budget: number; usuals: { dish_id: string; times_ordered: number }[] }>(
+    await c.callTool({ name: "get_profile", arguments: {} }),
+  );
+  expect(me).toMatchObject({ diet: "nonveg", allergens: ["peanut"], city: "Mumbai", default_budget: 500 });
+  expect(me.usuals).toMatchObject([{ dish_id: "D0001", times_ordered: 1 }]);
+
+  // clear_cart empties the cart and leaves no restaurant.
+  await c.callTool({ name: "add_to_cart", arguments: { dish_id: "D0001" } });
+  expect(ok<CartView>(await c.callTool({ name: "clear_cart", arguments: {} }))).toMatchObject({
+    items: [],
+    total: 0,
+    restaurant: null,
+    eta_minutes: null,
+  });
+});
+
+test("database down: reads still work, writes fail cleanly (Review Focus 5)", async () => {
+  const profile = await makeUser({ diet: "nonveg", city: "Bengaluru" });
+  const real = sql;
+  // Nothing listens on port 9, so every query fails to connect, as when the database is unreachable.
+  const dead = postgres("postgres://postgres:postgres@127.0.0.1:9/postgres", { prepare: false, max: 1, connect_timeout: 5 });
+  // The server logs the real error for us; silence it here so the test output stays clean.
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  __setSqlForTests(dead);
+  try {
+    const c = await connect(profile);
+    // Search and menu read only the in-memory catalogue (spec sections 6 and 9).
+    expect(ok<{ dishes: DishView[] }>(await c.callTool({ name: "get_menu", arguments: { restaurant_id: "R001" } })).dishes).toHaveLength(25);
+    expect(ok<SearchResult>(await c.callTool({ name: "search_restaurants", arguments: {} })).count).toBeGreaterThan(0);
+
+    const started = Date.now();
+    const result = await c.callTool({ name: "add_to_cart", arguments: { dish_id: "D0001" } });
+    expect(Date.now() - started).toBeLessThan(6000);
+    expect(err(result).code).toBe("TEMPORARILY_UNAVAILABLE");
+    // The agent sees no internal detail; the server log has it.
+    expect(JSON.stringify(result)).not.toMatch(/ECONNREFUSED/);
+    expect(logged).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ code: "ECONNREFUSED" }));
+  } finally {
+    __setSqlForTests(real);
+    logged.mockRestore();
+    await dead.end({ timeout: 0 });
+  }
+});
