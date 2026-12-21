@@ -6,57 +6,54 @@ import { z } from "zod";
 // extra field (a delivery location, say) is refused instead of silently ignored.
 // Numbers are plain z.number(): a bad value (0, -1, 1.5) reaches the service, which answers with a
 // typed error such as INVALID_QUANTITY that names the rule, instead of a generic schema error.
-// Every optional field also accepts null, because many clients send null for "not given". The tool
-// handlers in server.ts turn that null into a missing field before calling a service.
+// Many clients send null for "not given". The schemas with optional fields drop null-valued fields
+// before the strict object checks the input (dropNullFields), so null works like leaving the field out.
+// The advertised JSON Schema never mentions null: z.preprocess does not change it, and some clients
+// cannot register a tool whose schema has a nullable type.
 // ---------------------------------------------------------------------------------------------------
 
 const DIETS = ["veg", "jain", "eggetarian", "nonveg"] as const;
 
+// Removes the fields whose value is null, so { quantity: null } is read as {}. A value that is not a
+// plain object is passed on unchanged, for the object schema to reject.
+function dropNullFields(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.entries(value).filter(([, field]) => field !== null));
+}
+
 // For the tools that take no arguments.
 export const noInput = z.object({}).strict();
 
-export const searchInput = z
-  .object({
-    query: z
-      .string()
-      .nullable()
-      .optional()
-      .describe('Words that must all appear in the dish name, restaurant name or cuisine, e.g. "paneer tikka".'),
-    cuisine: z
-      .string()
-      .nullable()
-      .optional()
-      .describe("One of: South Indian, North Indian, Chinese, Biryani, Street Food, Healthy, Desserts, Seafood."),
-    city: z
-      .string()
-      .nullable()
-      .optional()
-      .describe("One of: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune. Defaults to the user's city."),
-    veg_only: z.boolean().nullable().optional().describe("true: only vegetarian dishes."),
-    max_price: z.number().nullable().optional().describe("Highest price of one dish, in rupees."),
-    min_rating: z.number().nullable().optional().describe("Lowest restaurant rating, out of 5."),
-    max_eta_minutes: z
-      .number()
-      .nullable()
-      .optional()
-      .describe("Longest delivery time for the dish (cooking plus travel), in minutes."),
-    min_spice: z.number().nullable().optional().describe("Lowest spice level, from 0 (mild) to 5 (hottest)."),
-    max_spice: z.number().nullable().optional().describe("Highest spice level, from 0 (mild) to 5 (hottest)."),
-    include_blocked: z
-      .boolean()
-      .nullable()
-      .optional()
-      .describe("true: also return dishes the user's diet or allergens forbid, marked allowed: false. Default false."),
-    limit: z
-      .number()
-      .int()
-      .min(1)
-      .max(20)
-      .nullable()
-      .optional()
-      .describe("How many restaurants to return, 1 to 20. Default 5."),
-  })
-  .strict();
+export const searchInput = z.preprocess(
+  dropNullFields,
+  z
+    .object({
+      query: z
+        .string()
+        .optional()
+        .describe('Words that must all appear in the dish name, restaurant name or cuisine, e.g. "paneer tikka".'),
+      cuisine: z
+        .string()
+        .optional()
+        .describe("One of: South Indian, North Indian, Chinese, Biryani, Street Food, Healthy, Desserts, Seafood."),
+      city: z
+        .string()
+        .optional()
+        .describe("One of: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune. Defaults to the user's city."),
+      veg_only: z.boolean().optional().describe("true: only vegetarian dishes."),
+      max_price: z.number().optional().describe("Highest price of one dish, in rupees."),
+      min_rating: z.number().optional().describe("Lowest restaurant rating, out of 5."),
+      max_eta_minutes: z.number().optional().describe("Longest delivery time for the dish (cooking plus travel), in minutes."),
+      min_spice: z.number().optional().describe("Lowest spice level, from 0 (mild) to 5 (hottest)."),
+      max_spice: z.number().optional().describe("Highest spice level, from 0 (mild) to 5 (hottest)."),
+      include_blocked: z
+        .boolean()
+        .optional()
+        .describe("true: also return dishes the user's diet or allergens forbid, marked allowed: false. Default false."),
+      limit: z.number().int().min(1).max(20).optional().describe("How many restaurants to return, 1 to 20. Default 5."),
+    })
+    .strict(),
+);
 
 export const getMenuInput = z
   .object({
@@ -64,31 +61,39 @@ export const getMenuInput = z
   })
   .strict();
 
-export const addToCartInput = z
-  .object({
-    dish_id: z.string().describe('A dish id from search_restaurants or get_menu, e.g. "D0001".'),
-    quantity: z.number().nullable().optional().describe("How many to add: a whole number from 1 to 50. Default 1."),
-  })
-  .strict();
+export const addToCartInput = z.preprocess(
+  dropNullFields,
+  z
+    .object({
+      dish_id: z.string().describe('A dish id from search_restaurants or get_menu, e.g. "D0001".'),
+      quantity: z.number().optional().describe("How many to add: a whole number from 1 to 50. Default 1."),
+    })
+    .strict(),
+);
 
-export const placeOrderInput = z
-  .object({
-    confirmation_id: z
-      .string()
-      .describe("The confirmation_id that preview_order returned, after the user said yes to that summary."),
-    second_confirmation: z
-      .boolean()
-      .nullable()
-      .optional()
-      .describe("Send true only after place_order returned RECONFIRMATION_REQUIRED and the user said yes again."),
-  })
-  .strict();
+export const placeOrderInput = z.preprocess(
+  dropNullFields,
+  z
+    .object({
+      confirmation_id: z
+        .string()
+        .describe("The confirmation_id that preview_order returned, after the user said yes to that summary."),
+      second_confirmation: z
+        .boolean()
+        .optional()
+        .describe("Send true only after place_order returned RECONFIRMATION_REQUIRED and the user said yes again."),
+    })
+    .strict(),
+);
 
-export const trackOrderInput = z
-  .object({
-    order_id: z.string().nullable().optional().describe("The order to show. Leave it out for the user's latest order."),
-  })
-  .strict();
+export const trackOrderInput = z.preprocess(
+  dropNullFields,
+  z
+    .object({
+      order_id: z.string().optional().describe("The order to show. Leave it out for the user's latest order."),
+    })
+    .strict(),
+);
 
 export const cancelOrderInput = z
   .object({
@@ -103,30 +108,26 @@ export const updateCartItemInput = z
   })
   .strict();
 
-export const setConstraintsInput = z
-  .object({
-    max_total: z
-      .number()
-      .nullable()
-      .optional()
-      .describe("Most the whole order may cost, in whole rupees. Left out or null: no limit."),
-    max_eta_minutes: z
-      .number()
-      .nullable()
-      .optional()
-      .describe("Longest acceptable delivery time, in whole minutes. Left out or null: no limit."),
-    exclude_allergens: z
-      .array(z.string())
-      .nullable()
-      .optional()
-      .describe('Allergens to avoid on top of the profile\'s: gluten, dairy, peanut, tree_nut, soy, egg, shellfish (synonyms such as "peanuts" work).'),
-    diet: z
-      .enum(DIETS)
-      .nullable()
-      .optional()
-      .describe("A diet for this order. Used only if stricter than the profile's (nonveg < eggetarian < veg < jain). For vegan, send veg and exclude dairy and egg."),
-  })
-  .strict();
+export const setConstraintsInput = z.preprocess(
+  dropNullFields,
+  z
+    .object({
+      max_total: z.number().optional().describe("Most the whole order may cost, in whole rupees. Left out: no limit."),
+      max_eta_minutes: z
+        .number()
+        .optional()
+        .describe("Longest acceptable delivery time, in whole minutes. Left out: no limit."),
+      exclude_allergens: z
+        .array(z.string())
+        .optional()
+        .describe('Allergens to avoid on top of the profile\'s: gluten, dairy, peanut, tree_nut, soy, egg, shellfish (synonyms such as "peanuts" work).'),
+      diet: z
+        .enum(DIETS)
+        .optional()
+        .describe("A diet for this order. Used only if stricter than the profile's (nonveg < eggetarian < veg < jain). For vegan, send veg and exclude dairy and egg."),
+    })
+    .strict(),
+);
 
 // ---------------------------------------------------------------------------------------------------
 // Output schemas: exactly what each service returns, field for field. The server checks every result

@@ -144,25 +144,8 @@ export function createTwiggyServer(profile: Profile): McpServer {
       outputSchema: searchOutput,
       annotations: { readOnlyHint: true },
     },
-    async (filters) =>
-      run(
-        // null means "not given", which the search spells as a missing field.
-        () =>
-          searchRestaurants(profile, effectiveRules(profile, {}), {
-            query: filters.query ?? undefined,
-            cuisine: filters.cuisine ?? undefined,
-            city: filters.city ?? undefined,
-            veg_only: filters.veg_only ?? undefined,
-            max_price: filters.max_price ?? undefined,
-            min_rating: filters.min_rating ?? undefined,
-            max_eta_minutes: filters.max_eta_minutes ?? undefined,
-            min_spice: filters.min_spice ?? undefined,
-            max_spice: filters.max_spice ?? undefined,
-            include_blocked: filters.include_blocked ?? undefined,
-            limit: filters.limit ?? undefined,
-          }),
-        searchSummary,
-      ),
+    // The input schema has already dropped null fields, so the filters are exactly SearchFilters.
+    async (filters) => run(() => searchRestaurants(profile, effectiveRules(profile, {}), filters), searchSummary),
   );
 
   server.registerTool(
@@ -200,8 +183,8 @@ export function createTwiggyServer(profile: Profile): McpServer {
       outputSchema: cartOutput,
       annotations: { destructiveHint: false },
     },
-    // A missing or null quantity both mean the default, 1.
-    async ({ dish_id, quantity }) => run(() => addToCart(profile, dish_id, quantity ?? undefined), cartSummary),
+    // A missing quantity (or a null one, dropped by the input schema) means the default, 1.
+    async ({ dish_id, quantity }) => run(() => addToCart(profile, dish_id, quantity), cartSummary),
   );
 
   server.registerTool(
@@ -242,9 +225,9 @@ export function createTwiggyServer(profile: Profile): McpServer {
       outputSchema: orderOutput,
       annotations: { destructiveHint: true },
     },
-    // A null second_confirmation is the same as leaving it out: not a yes.
+    // A missing second_confirmation (or a null one, dropped by the input schema) is not a yes.
     async ({ confirmation_id, second_confirmation }) =>
-      run(() => placeOrder(profile, confirmation_id, second_confirmation ?? undefined), orderSummary),
+      run(() => placeOrder(profile, confirmation_id, second_confirmation), orderSummary),
   );
 
   server.registerTool(
@@ -257,8 +240,8 @@ export function createTwiggyServer(profile: Profile): McpServer {
       outputSchema: orderOutput,
       annotations: { readOnlyHint: true },
     },
-    // A missing or null order_id both mean the latest order.
-    async ({ order_id }) => run(() => trackOrder(profile, order_id ?? undefined), orderSummary),
+    // A missing order_id (or a null one, dropped by the input schema) means the latest order.
+    async ({ order_id }) => run(() => trackOrder(profile, order_id), orderSummary),
   );
 
   server.registerTool(
@@ -313,18 +296,8 @@ export function createTwiggyServer(profile: Profile): McpServer {
       outputSchema: cartOutput,
       annotations: { destructiveHint: false },
     },
-    async ({ max_total, max_eta_minutes, exclude_allergens, diet }) =>
-      run(
-        // null means "no limit" / "not given", which the service spells as a missing field.
-        () =>
-          setConstraints(profile, {
-            max_total: max_total ?? undefined,
-            max_eta_minutes: max_eta_minutes ?? undefined,
-            exclude_allergens: exclude_allergens ?? undefined,
-            diet: diet ?? undefined,
-          }),
-        cartSummary,
-      ),
+    // A field left out (or null, dropped by the input schema) is no limit: each call replaces every earlier limit.
+    async (limits) => run(() => setConstraints(profile, limits), cartSummary),
   );
 
   server.registerTool(

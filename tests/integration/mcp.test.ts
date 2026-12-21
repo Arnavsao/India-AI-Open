@@ -7,6 +7,8 @@ import { __setSqlForTests, sql } from "@/db/client";
 import { dishesOf } from "@/domain/catalogue";
 import type { DishView, SearchResult } from "@/domain/search";
 import type { Profile } from "@/domain/types";
+import { z } from "zod";
+import { addToCartInput, placeOrderInput, searchInput, setConstraintsInput, trackOrderInput } from "@/mcp/schemas";
 import { createTwiggyServer, TOOL_NAMES } from "@/mcp/server";
 import type { CartView } from "@/services/cart";
 import type { OrderPreview, OrderView } from "@/services/orders";
@@ -62,6 +64,25 @@ test("lists the 12 tools, each with input and output schemas", async () => {
   expect(tools.find((t) => t.name === "add_to_cart")!.annotations?.destructiveHint).toBe(false);
   expect(c.getServerVersion()).toMatchObject({ name: "twiggy", version: packageJson.version });
   expect(c.getInstructions()).toMatch(/preview_order.*place_order.*address/);
+});
+
+test("no advertised input schema mentions null, so clients with single-type schemas can register every tool", async () => {
+  const c = await connect(await makeUser());
+  const { tools } = await c.listTools();
+  for (const t of tools) {
+    // The text of the whole schema, so nested fields (such as list items) are covered too.
+    const json = JSON.stringify(t.inputSchema);
+    // A nullable field shows up either as a list of types, e.g. ["number","null"], or as an anyOf member {"type":"null"}.
+    expect(json, t.name).not.toMatch(/"type":\[/);
+    expect(json, t.name).not.toMatch(/"type":"null"/);
+  }
+});
+
+test("dropping null fields leaves each input schema exactly as plain optional fields give it", () => {
+  // Each schema that drops null fields wraps a strict object (.out); the advertised schema must be that object's.
+  for (const schema of [searchInput, addToCartInput, placeOrderInput, trackOrderInput, setConstraintsInput]) {
+    expect(z.toJSONSchema(schema, { io: "input" })).toEqual(z.toJSONSchema(schema.out, { io: "input" }));
+  }
 });
 
 test("the graders' sample calls work: get_menu R001, add_to_cart D0001, preview, place", async () => {

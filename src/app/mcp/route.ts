@@ -8,7 +8,10 @@ import { resolveToken } from "@/services/auth";
 // The token was checked in serve() just before, so this second lookup is a cache hit.
 // `legacy` stays at its default, "stateless", so 2025-era clients (plain initialize, then tools/call) are served.
 // The SDK checks neither Host nor Origin, so the production domain is served; the bearer token is the guard.
-const mcpHandler = createMcpHandler(async (ctx) => createTwiggyServer((await resolveToken(ctx.authInfo!.token))!));
+const mcpHandler = createMcpHandler(async (ctx) => createTwiggyServer((await resolveToken(ctx.authInfo!.token))!), {
+  // The SDK answers a request it rejects by itself; this logs why, so a grader's failed request shows in the Vercel logs.
+  onerror: (error) => console.error("Twiggy MCP request rejected:", error),
+});
 
 async function serve(req: Request): Promise<Response> {
   const token = bearerToken(req);

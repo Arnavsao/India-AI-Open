@@ -97,6 +97,24 @@ test("/mcp is served on the production host, with no Origin header, as a server-
   expect(await res.text()).toContain("place_order");
 });
 
+test("a request the MCP SDK rejects is answered by the SDK and logged, so it shows in the server logs", async () => {
+  const { token } = await createEvalUser({ diet: "veg", city: "Pune" });
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const res = await mcp.POST(
+      new Request("http://t/mcp", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "text/plain", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      }),
+    );
+    expect(res.status).toBe(415);
+    expect(logged).toHaveBeenCalledWith("Twiggy MCP request rejected:", expect.objectContaining({ message: expect.stringMatching(/Content-Type/) }));
+  } finally {
+    logged.mockRestore();
+  }
+});
+
 test("REST mirrors the services and maps errors to statuses", async () => {
   const { token } = await createEvalUser({ diet: "nonveg", city: "Bengaluru" }); const a = { authorization: `Bearer ${token}` };
   expect((await cartItems.POST(post("/api/cart/items", { dish_id: "D0001" }, a))).status).toBe(200);
