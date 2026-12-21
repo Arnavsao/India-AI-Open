@@ -1,6 +1,7 @@
 import { sql } from "@/db/client";
 import { DomainError } from "@/domain/errors";
 import type { Allergen, City, Diet, Profile } from "@/domain/types";
+import { evictUserFromTokenCache } from "./tokenCache";
 import { CITY_CENTRES, normalizeAllergen, normalizeCity, normalizeDiet } from "@/domain/vocab";
 
 export const CANONICAL_ALLERGENS: Allergen[] = ["gluten", "dairy", "peanut", "tree_nut", "soy", "egg", "shellfish"];
@@ -87,27 +88,36 @@ export function parseLng(value: unknown): number {
   return parseCoordinate(value, "lng", 180);
 }
 
-// Changes a user's profile. Only the fields in the patch change.
+// Changes a user's profile. Only the fields in the patch change; everything else is read fresh
+// from the database, so a stale Profile held by the caller cannot overwrite newer values.
 export async function updateProfile(
   profile: Profile,
   patch: Partial<Omit<ProfileFields, "email" | "password">>,
 ): Promise<Profile> {
-  let diet = profile.diet;
+  const [row] = await sql`select * from users where id = ${profile.userId}`;
+  if (!row) throw new DomainError("UNAUTHORIZED", "This account no longer exists.");
+  const current = rowToProfile(row);
+
+  let diet = current.diet;
   let implied: Allergen[] = [];
   if (patch.diet !== undefined) {
     const parsed = parseDiet(patch.diet);
     diet = parsed.diet;
     implied = parsed.impliedAllergens;
   }
-  let allergens = profile.allergens;
-  if (patch.allergens !== undefined || patch.diet !== undefined) {
-    allergens = mergeAllergens(patch.allergens ?? profile.allergens, implied, true);
+  let allergens = current.allergens;
+  if (patch.allergens !== undefined) {
+    // Only a newly supplied list is checked strictly.
+    allergens = mergeAllergens(patch.allergens, implied, true);
+  } else if (patch.diet !== undefined) {
+    // Existing allergens are kept as stored (they may include non-canonical ones); implied ones are added.
+    allergens = mergeAllergens(current.allergens, implied, false);
   }
 
-  let city = profile.city;
-  let address_line = profile.address_line;
-  let lat = profile.lat;
-  let lng = profile.lng;
+  let city = current.city;
+  let address_line = current.address_line;
+  let lat = current.lat;
+  let lng = current.lng;
   if (patch.city !== undefined) {
     city = parseCity(patch.city);
     // A new city with no address given moves the address to that city's centre.
@@ -119,18 +129,20 @@ export async function updateProfile(
   if (patch.lat !== undefined) lat = parseLat(patch.lat);
   if (patch.lng !== undefined) lng = parseLng(patch.lng);
 
-  let name = profile.name;
+  let name = current.name;
   if (patch.name !== undefined) {
     name = String(patch.name).trim();
     if (name === "") throw new DomainError("INVALID_INPUT", "Name cannot be empty.");
   }
-  const default_budget = patch.default_budget !== undefined ? parseBudget(patch.default_budget) : profile.default_budget;
+  const default_budget = patch.default_budget !== undefined ? parseBudget(patch.default_budget) : current.default_budget;
 
   await sql`
     update users
     set name = ${name}, diet = ${diet}, allergens = ${allergens}, city = ${city},
         address_line = ${address_line}, lat = ${lat}, lng = ${lng}, default_budget = ${default_budget}
     where id = ${profile.userId}`;
+  // Cached copies of this profile are now out of date (the allergen filter reads them).
+  evictUserFromTokenCache(profile.userId);
   return { userId: profile.userId, name, diet, allergens, city, address_line, lat, lng, default_budget };
 }
 

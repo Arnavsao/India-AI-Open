@@ -142,3 +142,29 @@ test("usuals returns the top three dishes by times ordered", async () => {
   expect(top).toHaveLength(3);
   expect(top[0]).toMatchObject({ dish_id: d1.id, times_ordered: 2 });
 });
+
+test("updateProfile is visible to the next resolveToken without clearing the cache", async () => {
+  const { token } = await createEvalUser({ diet: "veg", city: "Pune" });
+  const p0 = (await resolveToken(token))!;
+  expect(p0.allergens).toEqual([]);
+  await updateProfile(p0, { allergens: ["peanut"] });
+  expect((await resolveToken(token))?.allergens).toEqual(["peanut"]);
+});
+
+test("a stale Profile cannot overwrite newer allergens", async () => {
+  const { token } = await createEvalUser({ diet: "veg", city: "Pune" });
+  const p0 = (await resolveToken(token))!;
+  await updateProfile(p0, { allergens: ["peanut"] });
+  await updateProfile(p0, { name: "X" });
+  const [row] = await sql`select name, allergens from users where id = ${p0.userId}`;
+  expect(row).toMatchObject({ name: "X", allergens: ["peanut"] });
+});
+
+test("a diet-only update keeps a non-canonical allergen", async () => {
+  const { token } = await createEvalUser({ diet: "nonveg", allergens: ["sesame"], city: "Pune" });
+  const p = (await resolveToken(token))!;
+  const next = await updateProfile(p, { diet: "veg" });
+  expect(next).toMatchObject({ diet: "veg", allergens: ["sesame"] });
+  const vegan = await updateProfile(p, { diet: "vegan" });
+  expect([...vegan.allergens].sort()).toEqual(["dairy", "egg", "sesame"]);
+});

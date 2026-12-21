@@ -4,6 +4,7 @@ import { sql } from "@/db/client";
 import { DomainError } from "@/domain/errors";
 import { DEFAULT_BUDGET, type Profile } from "@/domain/types";
 import { CITY_CENTRES } from "@/domain/vocab";
+import { clearTokenCache, tokenCache } from "./tokenCache";
 import { mergeAllergens, parseBudget, parseCity, parseDiet, parseLat, parseLng, rowToProfile } from "./profile";
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
@@ -62,12 +63,7 @@ async function storeToken(userId: string, kind: "session" | "api", label: string
   return { id: row.id as string, token };
 }
 
-// Cache of resolved tokens, keyed by the token's hash (never the raw token).
-const tokenCache = new Map<string, { profile: Profile; expiresAt: number }>();
-
-export function clearTokenCache(): void {
-  tokenCache.clear();
-}
+export { clearTokenCache };
 
 export async function resolveToken(token: string): Promise<Profile | null> {
   // Skip the database for input that cannot be one of our tokens.
