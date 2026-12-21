@@ -17,6 +17,7 @@ export default defineConfig({
         test: {
           name: "integration",
           include: ["tests/integration/**/*.test.ts"],
+          setupFiles: ["tests/integration/env.ts", "tests/integration/setup.ts"],
           // Tests share one database, so files must run one at a time.
           fileParallelism: false,
         },
