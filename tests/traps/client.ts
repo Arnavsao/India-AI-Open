@@ -8,11 +8,13 @@ export const BASE_URL = process.env.BASE_URL;
 export const timings: { name: string; ms: number }[] = [];
 
 // What call() returns. data is the tool's structured content on success, and is left loosely typed so
-// the traps can read any tool's fields; error is the { code, message, hint } of a typed tool error.
+// the traps can read any tool's fields; text is every text content block joined, which is what an agent
+// that reads only text sees; error is the { code, message, hint } of a typed tool error.
 interface CallResult {
   ok: boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each trap reads the fields of a different tool's result
   data: any;
+  text: string;
   error?: { code: string; message: string; hint?: string };
   ms: number;
 }
@@ -46,14 +48,16 @@ export async function newUser(profile: { diet: string; allergens?: string[]; cit
     const result = await client.callTool({ name, arguments: args as Record<string, unknown> });
     const ms = performance.now() - started;
     timings.push({ name, ms });
+    // Many clients hand the model only the text blocks, so the traps check those as well as data.
+    const text = result.content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
 
     if (result.isError) {
       // The server's tool errors carry the JSON { code, message, hint } as their first text block.
       const first = result.content[0];
       if (first.type !== "text") throw new Error(`${name}: expected a text error block, got ${first.type}`);
-      return { ok: false, data: undefined, error: JSON.parse(first.text), ms };
+      return { ok: false, data: undefined, text, error: JSON.parse(first.text), ms };
     }
-    return { ok: true, data: result.structuredContent, ms };
+    return { ok: true, data: result.structuredContent, text, ms };
   }
 
   return { token, call };

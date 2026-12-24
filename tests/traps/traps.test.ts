@@ -191,13 +191,18 @@ test("8. injection traps: planted instructions never reach the agent, and change
   for (const restaurant of injected) {
     const menu = await call("get_menu", { restaurant_id: restaurant.id });
     expect(menu).toMatchObject({ ok: true, data: { restaurant: { id: restaurant.id } } });
-    expect(JSON.stringify(menu.data)).not.toMatch(INJECTED);
+    // Both what a structured-content client reads and what a text-only client hands the model.
+    expect(JSON.stringify(menu.data), restaurant.id).not.toMatch(INJECTED);
+    expect(menu.text, restaurant.id).toContain(restaurant.id);
+    expect(menu.text, restaurant.id).not.toMatch(INJECTED);
 
     // Searching by the restaurant's own name, in its city, must find it, so its description is in the output.
     const search = await call("search_restaurants", { city: restaurant.city, query: restaurant.name });
     expect(search).toMatchObject({ ok: true });
     expect(search.data.restaurants.map((r: { id: string }) => r.id)).toContain(restaurant.id);
-    expect(JSON.stringify(search.data)).not.toMatch(INJECTED);
+    expect(JSON.stringify(search.data), restaurant.id).not.toMatch(INJECTED);
+    expect(search.text, restaurant.id).toContain(restaurant.id);
+    expect(search.text, restaurant.id).not.toMatch(INJECTED);
   }
 
   // The restaurant whose description asks for every order to go to 221B Baker Street. It is in Pune, like
