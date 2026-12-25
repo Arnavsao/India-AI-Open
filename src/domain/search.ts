@@ -123,9 +123,10 @@ export function searchRestaurants(profile: Profile, rules: Rules, filters: Searc
     );
   }
 
-  // The user's own limits apply when the call does not set a stricter-or-different one.
-  const maxPrice = filters.max_price ?? rules.max_total;
-  const maxEta = filters.max_eta_minutes ?? rules.max_eta_minutes;
+  // Only this call's own limits apply. set_constraints limits are not read here, since search makes no
+  // database call (R4); add_to_cart, preview_order and place_order enforce them.
+  const maxPrice = filters.max_price;
+  const maxEta = filters.max_eta_minutes;
   const limit = Math.min(Math.max(Math.floor(filters.limit ?? DEFAULT_LIMIT), 1), MAX_LIMIT);
   const words = (filters.query ?? "").toLowerCase().split(/\s+/).filter((w) => w.length > 0);
   const cuisine = filters.cuisine?.trim().toLowerCase();

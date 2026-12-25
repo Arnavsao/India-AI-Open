@@ -83,9 +83,9 @@ test("search over 3,000 dishes stays under 20 ms", () => {
   expect(perSearch).toBeLessThan(20);
 });
 
-test("matching dishes: at most 3, clean ones first; rules fill in missing filters", () => {
+test("matching dishes: at most 3, each within max_price", () => {
   const p = veg();
-  const res = searchRestaurants(p, effectiveRules(p, { max_total: 200 }), { limit: 20 });
+  const res = searchRestaurants(p, effectiveRules(p, {}), { max_price: 200, limit: 20 });
   for (const r of res.restaurants) {
     expect(r.matching_dishes.length).toBeLessThanOrEqual(3);
     for (const d of r.matching_dishes) expect(d.price).toBeLessThanOrEqual(200);
