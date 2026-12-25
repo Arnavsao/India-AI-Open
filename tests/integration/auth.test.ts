@@ -65,7 +65,10 @@ test("eval user matches the contract", async () => {
 });
 
 test("eval user tolerates untrusted input", async () => {
-  for (const budget of [0, -5, 1.5, "100", Number.NaN]) {
+  // A whole number sent as text is that number; any other text is refused like any other bad budget.
+  const fromText = await createEvalUser({ diet: "veg", city: "Pune", budget: "500" } as unknown as Parameters<typeof createEvalUser>[0]);
+  expect((await resolveToken(fromText.token))?.default_budget).toBe(500);
+  for (const budget of [0, -5, 1.5, Number.NaN, "abc", "1.5", "", "-5"]) {
     const input = { diet: "veg", city: "Pune", budget } as unknown as Parameters<typeof createEvalUser>[0];
     await expect(createEvalUser(input)).rejects.toMatchObject({ code: "INVALID_INPUT" });
   }

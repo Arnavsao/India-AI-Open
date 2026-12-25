@@ -7,11 +7,11 @@ export const POST = handle(async (req) => {
   // Anyone may call this, so one address gets at most 120 new users a minute.
   await checkRateLimit("eval:" + clientIp(req), 120);
   const body = await readJson(req);
-  // createEvalUser checks each field's type and value itself; the casts only tell TypeScript the shape.
+  // createEvalUser checks each field's type and value itself; the two casts only tell TypeScript the shape.
   return createEvalUser({
     diet: body.diet as string,
     allergens: body.allergens,
     city: body.city as string,
-    budget: body.budget as number | undefined,
+    budget: body.budget,
   });
 });

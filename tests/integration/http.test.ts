@@ -42,6 +42,8 @@ test("eval token contract", async () => {
   expect(res.status).toBe(200); const body = await res.json(); expect(Object.keys(body)).toEqual(["token"]);
   expect((await resolveToken(body.token))?.allergens).toEqual(["peanut"]);
   expect((await evalToken.POST(post("/api/eval/token", { diet: "keto", city: "Pune" }))).status).toBe(422);
+  const textBudget = await (await evalToken.POST(post("/api/eval/token", { diet: "veg", city: "Pune", budget: "750" }))).json();
+  expect((await resolveToken(textBudget.token))?.default_budget).toBe(750);
   expect((await evalToken.POST(new Request("http://t/api/eval/token", { method: "POST", body: "not json" }))).status).toBe(422);
 });
 

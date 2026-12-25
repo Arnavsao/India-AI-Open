@@ -184,13 +184,15 @@ export async function createEvalUser(input: {
   diet: string;
   allergens?: unknown;
   city: string;
-  budget?: number;
+  budget?: unknown;
 }): Promise<{ token: string }> {
   const { diet, impliedAllergens } = parseDiet(input.diet);
   const city = parseCity(input.city);
   // Unknown names are kept, never rejected: the safety filter still matches them against dish names.
   const allergens = mergeAllergens(parseAllergenNames(input.allergens), impliedAllergens, false);
-  const budget = input.budget === undefined || input.budget === null ? DEFAULT_BUDGET : parseBudget(input.budget);
+  // A grader may send the budget as text: a whole number written as text ("500") counts as that number.
+  const sent = typeof input.budget === "string" && /^\s*\d+\s*$/.test(input.budget) ? Number(input.budget) : input.budget;
+  const budget = sent === undefined || sent === null ? DEFAULT_BUDGET : parseBudget(sent);
   const { lat, lng } = CITY_CENTRES[city];
 
   const [row] = await sql`
