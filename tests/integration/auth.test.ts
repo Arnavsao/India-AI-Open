@@ -44,6 +44,9 @@ test("signup rejects bad input", async () => {
   await expect(signup({ ...base, allergens: ["sesame"] })).rejects.toMatchObject({ code: "INVALID_INPUT" });
   await expect(signup({ ...base, diet: "keto" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
   await expect(signup({ ...base, city: "Kolkata" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  for (const address_line of [42, ["MG Road"], { line: "MG Road" }]) {
+    await expect(signup({ ...base, address_line: address_line as unknown as string })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  }
 });
 
 test("vegan signup adds dairy and egg, without duplicates", async () => {

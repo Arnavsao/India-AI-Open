@@ -145,6 +145,10 @@ export async function signup(input: SignupInput): Promise<{ profile: Profile; se
   const city = parseCity(input.city);
   const lat = input.lat !== undefined ? parseLat(input.lat) : CITY_CENTRES[city].lat;
   const lng = input.lng !== undefined ? parseLng(input.lng) : CITY_CENTRES[city].lng;
+  // The body is untrusted: an address that is not text cannot be delivered to (and has no .trim()).
+  if (input.address_line !== undefined && input.address_line !== null && typeof input.address_line !== "string") {
+    throw new DomainError("INVALID_INPUT", "address_line must be text.");
+  }
   const address_line = input.address_line?.trim() || `${city} city centre`;
   const default_budget = input.default_budget !== undefined ? parseBudget(input.default_budget) : DEFAULT_BUDGET;
 
