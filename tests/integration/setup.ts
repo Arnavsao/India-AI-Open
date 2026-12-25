@@ -3,6 +3,13 @@ import { sql } from "@/db/client";
 import { CITY_CENTRES, normalizeCity, normalizeDiet } from "@/domain/vocab";
 import type { Diet, Profile } from "@/domain/types";
 
+// These tests empty every user table, so they run only against a database on this machine, never a live one.
+const databaseUrl = process.env.DATABASE_URL ?? "";
+const databaseHost = URL.canParse(databaseUrl) ? new URL(databaseUrl).hostname : "";
+if (databaseHost !== "127.0.0.1" && databaseHost !== "localhost") {
+  throw new Error(`The integration tests truncate tables, so DATABASE_URL must point at 127.0.0.1 or localhost, not "${databaseHost}".`);
+}
+
 // Close the connection pool so vitest can exit.
 afterAll(() => sql.end());
 
