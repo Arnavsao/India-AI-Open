@@ -262,7 +262,9 @@ export async function placeOrder(
   if (reasons.length > 0) {
     if (confirmation.high_value_challenged_at === null) {
       // Its own statement, outside any transaction, so the record of the challenge survives the throw.
-      await sql`update order_confirmations set high_value_challenged_at = ${now} where id = ${confirmation.id}`;
+      await sql`
+        update order_confirmations set high_value_challenged_at = ${now}
+        where id = ${confirmation.id} and user_id = ${current.userId}`;
       throw reconfirmationError(reasons, view.total, current);
     }
     // Only an explicit true, after a recorded challenge, counts as the user saying yes again.
@@ -278,7 +280,7 @@ export async function placeOrder(
     // 8. Mark the id used only if it is still unused: of two simultaneous calls, exactly one gets a row back.
     const marked = await tx`
       update order_confirmations set used_at = ${now}
-      where id = ${confirmation.id} and used_at is null
+      where id = ${confirmation.id} and user_id = ${current.userId} and used_at is null
       returning id`;
     if (marked.length === 0) {
       throw new DomainError("CONFIRMATION_USED", "This confirmation id has already placed an order.", "Call track_order to see it.");
@@ -355,7 +357,8 @@ export async function cancelOrder(profile: Profile, orderId: string): Promise<Or
         "Call track_order to see where it is.",
       );
     }
-    const [cancelled] = await tx`update orders set cancelled_at = ${now} where id = ${order.id} returning *`;
+    const [cancelled] = await tx`
+      update orders set cancelled_at = ${now} where id = ${order.id} and user_id = ${profile.userId} returning *`;
     const items = await tx`
       select dish_id, name, quantity, unit_price from order_items where order_id = ${order.id} order by dish_id`;
     return toOrderView(cancelled, items, now);
