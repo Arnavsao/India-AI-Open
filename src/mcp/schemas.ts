@@ -179,6 +179,10 @@ export const searchOutput = z.object({
     }),
   ),
   did_you_mean: z.array(z.string()).describe("Restaurant names to try when nothing matched."),
+  hidden_dish_count: z
+    .number()
+    .int()
+    .describe("Dishes that matched but are left out because the user's diet or allergens forbid them. 0 with include_blocked."),
 });
 
 // The return type of menuFor, src/domain/search.ts

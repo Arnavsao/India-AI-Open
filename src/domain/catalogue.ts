@@ -82,6 +82,9 @@ export function allDishes(): Dish[] {
   return dishes;
 }
 
+// The cuisines restaurants list, each once, in dataset order: the eight the cuisine filter accepts.
+export const CUISINES: string[] = [...new Set(restaurants.map((r) => r.cuisine))];
+
 // Fingerprint of every dish id and price, so the database seed can be checked against this catalogue.
 export function catalogueChecksum(): string {
   const lines = [...dishes].sort((a, b) => (a.id < b.id ? -1 : 1)).map((d) => `${d.id}:${d.price}`);

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { allRestaurants } from "@/domain/catalogue";
+import { allDishes, allRestaurants, getRestaurant } from "@/domain/catalogue";
 import { effectiveRules } from "@/domain/guardrails";
 import { menuFor, searchRestaurants } from "@/domain/search";
 import type { Profile } from "@/domain/types";
@@ -113,4 +113,17 @@ test("dishes from another city carry FAR_FROM_ADDRESS, stay allowed, and have a 
   }
   const home = menuFor(p, rules, "R001");
   for (const d of home.dishes) expect(d.warnings).not.toContain("FAR_FROM_ADDRESS");
+});
+
+test("a search says how many matching dishes the user's diet or allergens hid", () => {
+  const p = veg();
+  const rules = effectiveRules(p, {});
+  // No Bengaluru restaurant or cuisine name says "chicken", so these are exactly the dishes the query matches.
+  const chicken = allDishes().filter((d) => getRestaurant(d.restaurant_id)!.city === "Bengaluru" && d.name.toLowerCase().includes("chicken"));
+  expect(chicken.length).toBeGreaterThan(0);
+  expect(searchRestaurants(p, rules, { query: "chicken" })).toMatchObject({ count: 0, hidden_dish_count: chicken.length });
+  // Asking to see blocked dishes hides none, and a user who eats chicken has none hidden.
+  expect(searchRestaurants(p, rules, { query: "chicken", include_blocked: true }).hidden_dish_count).toBe(0);
+  const nonveg = veg({ diet: "nonveg" });
+  expect(searchRestaurants(nonveg, effectiveRules(nonveg, {}), { query: "chicken" })).toMatchObject({ hidden_dish_count: 0 });
 });

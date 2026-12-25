@@ -97,6 +97,30 @@ test("the graders' sample calls work: get_menu R001, add_to_cart D0001, preview,
   expect(ok<OrderView>(await c.callTool({ name: "track_order", arguments: {} })).order_id).toBe(placed.order_id);
 });
 
+test("an empty search says why: dishes the user may not eat, or the filter to use instead", async () => {
+  const c = await connect(await makeUser({ diet: "veg", city: "Bengaluru" }));
+  const summary = (result: CallToolResult) => (result.content[0].type === "text" ? result.content[0].text : "");
+  const { tools } = await c.listTools();
+  expect(tools.find((t) => t.name === "search_restaurants")!.description).toMatch(/hidden_dish_count/);
+
+  // Every Bengaluru chicken dish is non-veg, so all of them are hidden from this veg user.
+  const hidden = await c.callTool({ name: "search_restaurants", arguments: { query: "chicken" } });
+  expect(ok<SearchResult>(hidden).count).toBe(0);
+  const n = ok<SearchResult>(hidden).hidden_dish_count;
+  expect(n).toBeGreaterThan(0);
+  expect(summary(hidden)).toContain(`${n} matching dishes are excluded by the user's diet or allergens`);
+
+  // No dish is called "spicy": the summary points at min_spice and veg_only instead.
+  const spicy = await c.callTool({ name: "search_restaurants", arguments: { query: "spicy" } });
+  expect(ok<SearchResult>(spicy)).toMatchObject({ count: 0, hidden_dish_count: 0 });
+  expect(summary(spicy)).toMatch(/min_spice.*veg_only/);
+
+  // An unknown cuisine lists the eight there are.
+  const indian = await c.callTool({ name: "search_restaurants", arguments: { cuisine: "Indian" } });
+  expect(ok<SearchResult>(indian).count).toBe(0);
+  expect(summary(indian)).toContain("South Indian, Chinese, Biryani, Street Food, Healthy, Desserts, North Indian, Seafood");
+});
+
 test("the text content carries a summary line and the full result as JSON, for clients that read only text", async () => {
   const c = await connect(await makeUser({ diet: "nonveg", city: "Bengaluru" }));
   const menu = await c.callTool({ name: "get_menu", arguments: { restaurant_id: "R001" } });

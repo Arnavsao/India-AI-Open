@@ -185,6 +185,12 @@ test("restaurants and menus", async () => {
   expect((await (await menu.GET(get("/api/restaurants/R001/menu", a), params({ id: "R001" }))).json()).dishes).toHaveLength(25);
   expect((await menu.GET(get("/api/restaurants/R999/menu", a), params({ id: "R999" }))).status).toBe(404);
   expect((await restaurants.GET(get("/api/restaurants"))).status).toBe(401);
+
+  // The count of dishes hidden by the user's diet comes through REST too.
+  const vegUser = await createEvalUser({ diet: "veg", city: "Bengaluru" });
+  const hidden = await (await restaurants.GET(get("/api/restaurants?query=chicken", { authorization: `Bearer ${vegUser.token}` }))).json();
+  expect(hidden.count).toBe(0);
+  expect(hidden.hidden_dish_count).toBeGreaterThan(0);
 });
 
 test("signup and login set the session cookie, which the routes accept, and logout revokes it", async () => {

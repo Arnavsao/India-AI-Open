@@ -54,6 +54,7 @@ export interface SearchResult {
   count: number;
   restaurants: (RestaurantView & { matching_dishes: DishView[] })[];
   did_you_mean: string[];
+  hidden_dish_count: number;
 }
 
 const DEFAULT_LIMIT = 5;
@@ -130,6 +131,9 @@ export function searchRestaurants(profile: Profile, rules: Rules, filters: Searc
   const cuisine = filters.cuisine?.trim().toLowerCase();
 
   const found: { restaurant: RestaurantView; matches: DishView[]; hasBudgetMatch: boolean }[] = [];
+  // Dishes that matched every filter but that the user's diet or allergens forbid. An empty result can
+  // then say "you may not eat these" rather than "nothing matched".
+  let hidden = 0;
 
   for (const restaurant of restaurantsIn(city)) {
     if (cuisine && restaurant.cuisine.toLowerCase() !== cuisine) continue;
@@ -147,7 +151,10 @@ export function searchRestaurants(profile: Profile, rules: Rules, filters: Searc
       const view = toDishView(dish, restaurant, profile, rules);
       if (maxEta !== undefined && view.eta_minutes > maxEta) continue;
       // Dishes the user's rules forbid are hidden unless they asked to see them.
-      if (!view.allowed && !filters.include_blocked) continue;
+      if (!view.allowed && !filters.include_blocked) {
+        hidden++;
+        continue;
+      }
       matches.push(view);
     }
     if (matches.length === 0) continue; // a restaurant appears only if a dish matches
@@ -185,7 +192,7 @@ export function searchRestaurants(profile: Profile, rules: Rules, filters: Searc
       .map((r) => r.name);
   }
 
-  return { city, count: restaurants.length, restaurants, did_you_mean: didYouMean };
+  return { city, count: restaurants.length, restaurants, did_you_mean: didYouMean, hidden_dish_count: hidden };
 }
 
 export function menuFor(
