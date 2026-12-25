@@ -4,7 +4,7 @@ import { sql } from "@/db/client";
 import { DomainError } from "@/domain/errors";
 import { DEFAULT_BUDGET, type Profile } from "@/domain/types";
 import { CITY_CENTRES } from "@/domain/vocab";
-import { clearTokenCache, tokenCache } from "./tokenCache";
+import { clearTokenCache, tokenCache, type TokenKind } from "./tokenCache";
 import { mergeAllergens, parseAllergenNames, parseBudget, parseCity, parseDiet, parseLat, parseLng, rowToProfile } from "./profile";
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
@@ -54,7 +54,7 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-async function storeToken(userId: string, kind: "session" | "api", label: string | null) {
+async function storeToken(userId: string, kind: TokenKind, label: string | null) {
   const token = newToken();
   const [row] = await sql`
     insert into auth_tokens (user_id, kind, token_hash, label, created_at)
@@ -65,22 +65,24 @@ async function storeToken(userId: string, kind: "session" | "api", label: string
 
 export { clearTokenCache };
 
-export async function resolveToken(token: string): Promise<Profile | null> {
+// A live token's user and kind; null for a token that is unknown or revoked.
+export async function resolveToken(token: string): Promise<{ profile: Profile; kind: TokenKind } | null> {
   // Skip the database for input that cannot be one of our tokens.
   if (typeof token !== "string" || !token.startsWith("twg_")) return null;
   const hash = hashToken(token);
   const cached = tokenCache.get(hash);
-  if (cached && cached.expiresAt > Date.now()) return cached.profile;
+  if (cached && cached.expiresAt > Date.now()) return { profile: cached.profile, kind: cached.kind };
 
   // A revoked token must never resolve.
   const rows = await sql`
-    select u.* from auth_tokens t join users u on u.id = t.user_id
+    select u.*, t.kind as token_kind from auth_tokens t join users u on u.id = t.user_id
     where t.token_hash = ${hash} and t.revoked_at is null`;
   if (rows.length === 0) {
     tokenCache.delete(hash);
     return null;
   }
   const profile = rowToProfile(rows[0]);
+  const kind = rows[0].token_kind as TokenKind;
   await sql`update auth_tokens set last_used_at = ${new Date()} where token_hash = ${hash}`;
 
   tokenCache.delete(hash);
@@ -88,8 +90,8 @@ export async function resolveToken(token: string): Promise<Profile | null> {
     // Maps iterate oldest first, so this drops the oldest entry.
     tokenCache.delete(tokenCache.keys().next().value as string);
   }
-  tokenCache.set(hash, { profile, expiresAt: Date.now() + CACHE_TTL_MS });
-  return profile;
+  tokenCache.set(hash, { profile, kind, expiresAt: Date.now() + CACHE_TTL_MS });
+  return { profile, kind };
 }
 
 export async function createApiToken(profile: Profile, label: string): Promise<{ id: string; token: string }> {

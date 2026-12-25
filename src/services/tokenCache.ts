@@ -1,7 +1,10 @@
 import type { Profile } from "@/domain/types";
 
+// "session": made by signup or login, for the signed-in web app. "api": made for an assistant (eval tokens too).
+export type TokenKind = "session" | "api";
+
 // Cache of resolved tokens, keyed by the token's hash (never the raw token).
-export const tokenCache = new Map<string, { profile: Profile; expiresAt: number }>();
+export const tokenCache = new Map<string, { profile: Profile; kind: TokenKind; expiresAt: number }>();
 
 export function clearTokenCache(): void {
   tokenCache.clear();

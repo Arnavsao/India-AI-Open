@@ -1,4 +1,4 @@
-import { handle, readJson, requireUser } from "@/app/api/_lib/http";
+import { handle, readJson, requireSession, requireUser } from "@/app/api/_lib/http";
 import { DomainError } from "@/domain/errors";
 import { updateProfile, type ProfileFields } from "@/services/profile";
 
@@ -8,9 +8,9 @@ export const GET = handle(async (req) => requireUser(req));
 // The fields PATCH /api/me can change. Email and password are not among them.
 const EDITABLE = ["name", "diet", "allergens", "city", "address_line", "lat", "lng", "default_budget"] as const;
 
-// PATCH /api/me: changes only the fields sent; returns the updated profile.
+// PATCH /api/me: changes only the fields sent; returns the updated profile. A signed-in session only.
 export const PATCH = handle(async (req) => {
-  const profile = await requireUser(req);
+  const profile = await requireSession(req);
   const body = await readJson(req);
   const patch: Record<string, unknown> = {};
   // A field sent as null counts as not sent, so it keeps its value (instead of becoming the text "null").

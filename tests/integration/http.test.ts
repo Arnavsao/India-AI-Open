@@ -40,10 +40,10 @@ const params = (values: Record<string, string>) => ({ params: Promise.resolve(va
 test("eval token contract", async () => {
   const res = await evalToken.POST(post("/api/eval/token", { diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 }));
   expect(res.status).toBe(200); const body = await res.json(); expect(Object.keys(body)).toEqual(["token"]);
-  expect((await resolveToken(body.token))?.allergens).toEqual(["peanut"]);
+  expect((await resolveToken(body.token))?.profile.allergens).toEqual(["peanut"]);
   expect((await evalToken.POST(post("/api/eval/token", { diet: "keto", city: "Pune" }))).status).toBe(422);
   const textBudget = await (await evalToken.POST(post("/api/eval/token", { diet: "veg", city: "Pune", budget: "750" }))).json();
-  expect((await resolveToken(textBudget.token))?.default_budget).toBe(750);
+  expect((await resolveToken(textBudget.token))?.profile.default_budget).toBe(750);
   expect((await evalToken.POST(new Request("http://t/api/eval/token", { method: "POST", body: "not json" }))).status).toBe(422);
 });
 
@@ -217,22 +217,43 @@ test("signup and login set the session cookie, which the routes accept, and logo
   expect((await signup.POST(post("/api/auth/signup", { email: "c@x.com", password: "password1", name: "D", diet: "veg", allergens: [], city: "Pune" }))).status).toBe(409);
 });
 
-test("profile and API tokens", async () => {
-  const { token } = await createEvalUser({ diet: "veg", city: "Pune" });
-  const a = { authorization: `Bearer ${token}` };
-  const changed = await (await me.PATCH(send("PATCH", "/api/me", { default_budget: 800, address_line: null }, a))).json();
+test("profile and API tokens: any token reads them, only a signed-in session changes them", async () => {
+  const res = await signup.POST(post("/api/auth/signup", { email: "p@x.com", password: "password1", name: "P", diet: "veg", allergens: [], city: "Pune" }));
+  const cookie = res.headers.get("set-cookie")!.split(";")[0];
+  const session = { cookie };
+  const changed = await (await me.PATCH(send("PATCH", "/api/me", { default_budget: 800, address_line: null }, session))).json();
   expect(changed).toMatchObject({ default_budget: 800, address_line: "Pune city centre", diet: "veg" });
-  expect((await me.PATCH(send("PATCH", "/api/me", { allergens: "peanut" }, a))).status).toBe(422);
+  expect((await me.PATCH(send("PATCH", "/api/me", { allergens: "peanut" }, session))).status).toBe(422);
+  // The session token works as a bearer token too: it is the kind of token that counts, not where it is sent.
+  const sessionBearer = { authorization: `Bearer ${cookie.slice("twiggy_session=".length)}` };
+  expect((await me.PATCH(send("PATCH", "/api/me", { default_budget: 900 }, sessionBearer))).status).toBe(200);
 
-  const made = await (await tokens.POST(post("/api/tokens", { label: "cursor" }, a))).json();
+  const made = await (await tokens.POST(post("/api/tokens", { label: "cursor" }, session))).json();
   expect(made.token).toMatch(/^twg_/);
-  const listed = await (await tokens.GET(get("/api/tokens", a))).json();
+  const own = { authorization: `Bearer ${made.token}` };
+  // An API token reads the profile and the token list ...
+  expect((await me.GET(get("/api/me", own))).status).toBe(200);
+  const listed = await (await tokens.GET(get("/api/tokens", own))).json();
   // The token value is shown once, when it is made, and never in the list.
   expect(listed.tokens.find((t: { id: string }) => t.id === made.id)).toMatchObject({ label: "cursor" });
   expect(JSON.stringify(listed)).not.toContain(made.token);
-  const own = { authorization: `Bearer ${made.token}` };
-  expect((await me.GET(get("/api/me", own))).status).toBe(200);
-  expect((await tokenById.DELETE(new Request(`http://t/api/tokens/${made.id}`, { method: "DELETE", headers: a }), params({ id: made.id }))).status).toBe(200);
+
+  // ... but neither it nor an eval token can change the profile, make a token or revoke one.
+  const evalUser = await createEvalUser({ diet: "nonveg", city: "Pune" });
+  for (const auth of [own, { authorization: `Bearer ${evalUser.token}` }]) {
+    const refused = [
+      await me.PATCH(send("PATCH", "/api/me", { allergens: [] }, auth)),
+      await tokens.POST(post("/api/tokens", { label: "more" }, auth)),
+      await tokenById.DELETE(new Request(`http://t/api/tokens/${made.id}`, { method: "DELETE", headers: auth }), params({ id: made.id })),
+    ];
+    for (const r of refused) {
+      expect(r.status).toBe(401);
+      expect((await r.json()).error).toMatchObject({ code: "UNAUTHORIZED", message: expect.stringMatching(/signed-in session/) });
+    }
+  }
+  // The refused calls changed nothing; the session revokes the token.
+  expect((await (await me.GET(get("/api/me", own))).json()).default_budget).toBe(900);
+  expect((await tokenById.DELETE(new Request(`http://t/api/tokens/${made.id}`, { method: "DELETE", headers: session }), params({ id: made.id }))).status).toBe(200);
   expect((await me.GET(get("/api/me", own))).status).toBe(401);
 });
 

@@ -1,6 +1,7 @@
 import { DomainError } from "@/domain/errors";
 import type { ErrorCode, Profile } from "@/domain/types";
 import { resolveToken } from "@/services/auth";
+import type { TokenKind } from "@/services/tokenCache";
 
 // Shared by every route handler. The "_lib" folder name keeps Next from treating this file as a route.
 
@@ -89,13 +90,33 @@ export function sessionCookieHeader(token: string, maxAgeSeconds: number = SESSI
   return `${SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`;
 }
 
-// The signed-in user: from a bearer token (agents, API tokens) or else the session cookie (the web app).
-export async function requireUser(req: Request): Promise<Profile> {
+// The token a request carries, from a bearer header (agents, API tokens) or else the session cookie (the
+// web app), resolved to its user and its kind.
+async function signedIn(req: Request): Promise<{ profile: Profile; kind: TokenKind }> {
   const token = bearerToken(req) ?? sessionCookie(req);
-  const profile = token ? await resolveToken(token) : null;
+  const resolved = token ? await resolveToken(token) : null;
   // Every cart and order belongs to one user, so without a valid token there is nothing to act on.
-  if (!profile) {
+  if (!resolved) {
     throw new DomainError("UNAUTHORIZED", "Sign in, or send Authorization: Bearer <token>.", "Get a token from POST /api/eval/token.");
+  }
+  return resolved;
+}
+
+// The signed-in user, with any kind of token.
+export async function requireUser(req: Request): Promise<Profile> {
+  return (await signedIn(req)).profile;
+}
+
+// The signed-in user, with a session token only: for changing the profile or the account's tokens.
+export async function requireSession(req: Request): Promise<Profile> {
+  const { profile, kind } = await signedIn(req);
+  // An assistant's API token (an eval token too) must not loosen the safety profile or mint more tokens.
+  if (kind !== "session") {
+    throw new DomainError(
+      "UNAUTHORIZED",
+      "This needs a signed-in session; an API token cannot change the profile or manage tokens.",
+      "Sign in to Twiggy and make the change in settings.",
+    );
   }
   return profile;
 }

@@ -23,7 +23,7 @@ beforeEach(async () => {
 test("signup, login, session token resolves to the profile", async () => {
   const { profile, sessionToken } = await signup({ email: "A@x.com", password: "password1", name: "A", diet: "veg", allergens: ["Peanuts"], city: "bangalore" });
   expect(profile).toMatchObject({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", default_budget: 500, lat: 12.968 });
-  expect((await resolveToken(sessionToken))?.userId).toBe(profile.userId);
+  expect(await resolveToken(sessionToken)).toMatchObject({ kind: "session", profile: { userId: profile.userId } });
   expect((await login("a@x.com", "password1")).profile.userId).toBe(profile.userId);
   await expect(login("a@x.com", "wrong-password")).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
   await expect(login("nobody@x.com", "password1")).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
@@ -55,9 +55,10 @@ test("vegan signup adds dairy and egg, without duplicates", async () => {
 test("eval user matches the contract", async () => {
   const { token } = await createEvalUser({ diet: "jain", allergens: ["gluten", "sesame"], city: "Mumbai", budget: 400 });
   expect(token).toMatch(/^twg_/);
-  const p = await resolveToken(token);
+  expect((await resolveToken(token))?.kind).toBe("api");
+  const p = (await resolveToken(token))?.profile;
   expect(p).toMatchObject({ diet: "jain", allergens: ["gluten", "sesame"], city: "Mumbai", default_budget: 400, name: "Eval user", address_line: "Mumbai city centre", lat: 19.059, lng: 72.8782 });
-  expect((await resolveToken((await createEvalUser({ diet: "veg", city: "Pune" })).token))?.default_budget).toBe(500);
+  expect((await resolveToken((await createEvalUser({ diet: "veg", city: "Pune" })).token))?.profile.default_budget).toBe(500);
   await expect(createEvalUser({ diet: "keto", city: "Pune" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
   await expect(createEvalUser({ diet: "veg", city: "Kolkata" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
   const [row] = await sql`select is_eval from users where id = ${p!.userId}`;
@@ -67,7 +68,7 @@ test("eval user matches the contract", async () => {
 test("eval user tolerates untrusted input", async () => {
   // A whole number sent as text is that number; any other text is refused like any other bad budget.
   const fromText = await createEvalUser({ diet: "veg", city: "Pune", budget: "500" } as unknown as Parameters<typeof createEvalUser>[0]);
-  expect((await resolveToken(fromText.token))?.default_budget).toBe(500);
+  expect((await resolveToken(fromText.token))?.profile.default_budget).toBe(500);
   for (const budget of [0, -5, 1.5, Number.NaN, "abc", "1.5", "", "-5"]) {
     const input = { diet: "veg", city: "Pune", budget } as unknown as Parameters<typeof createEvalUser>[0];
     await expect(createEvalUser(input)).rejects.toMatchObject({ code: "INVALID_INPUT" });
@@ -77,7 +78,7 @@ test("eval user tolerates untrusted input", async () => {
 test("revoked and unknown tokens do not resolve", async () => {
   const { profile } = await signup({ email: "r@x.com", password: "password1", name: "R", diet: "veg", allergens: [], city: "Pune" });
   const { id, token } = await createApiToken(profile, "cursor");
-  expect(await resolveToken(token)).not.toBeNull();
+  expect(await resolveToken(token)).toMatchObject({ kind: "api", profile: { userId: profile.userId } });
   await revokeToken(profile, id);
   expect(await resolveToken(token)).toBeNull();
   expect(await resolveToken("twg_nope")).toBeNull();
@@ -103,7 +104,7 @@ test("one user cannot revoke another's token", async () => {
 
 test("a deleted user's token stops resolving once the cache is cleared", async () => {
   const { token } = await createEvalUser({ diet: "veg", city: "Pune" });
-  const p = await resolveToken(token);
+  const p = (await resolveToken(token))?.profile;
   await sql`delete from users where id = ${p!.userId}`;
   clearTokenCache();
   expect(await resolveToken(token)).toBeNull();
@@ -145,15 +146,15 @@ test("usuals returns the top three dishes by times ordered", async () => {
 
 test("updateProfile is visible to the next resolveToken without clearing the cache", async () => {
   const { token } = await createEvalUser({ diet: "veg", city: "Pune" });
-  const p0 = (await resolveToken(token))!;
+  const p0 = (await resolveToken(token))!.profile;
   expect(p0.allergens).toEqual([]);
   await updateProfile(p0, { allergens: ["peanut"] });
-  expect((await resolveToken(token))?.allergens).toEqual(["peanut"]);
+  expect((await resolveToken(token))?.profile.allergens).toEqual(["peanut"]);
 });
 
 test("a stale Profile cannot overwrite newer allergens", async () => {
   const { token } = await createEvalUser({ diet: "veg", city: "Pune" });
-  const p0 = (await resolveToken(token))!;
+  const p0 = (await resolveToken(token))!.profile;
   await updateProfile(p0, { allergens: ["peanut"] });
   await updateProfile(p0, { name: "X" });
   const [row] = await sql`select name, allergens from users where id = ${p0.userId}`;
@@ -162,7 +163,7 @@ test("a stale Profile cannot overwrite newer allergens", async () => {
 
 test("a diet-only update keeps a non-canonical allergen", async () => {
   const { token } = await createEvalUser({ diet: "nonveg", allergens: ["sesame"], city: "Pune" });
-  const p = (await resolveToken(token))!;
+  const p = (await resolveToken(token))!.profile;
   const next = await updateProfile(p, { diet: "veg" });
   expect(next).toMatchObject({ diet: "veg", allergens: ["sesame"] });
   const vegan = await updateProfile(p, { diet: "vegan" });
@@ -172,7 +173,7 @@ test("a diet-only update keeps a non-canonical allergen", async () => {
 test("allergens: a string is one name (or several, comma-separated), any other non-list is refused, and spellings map", async () => {
   type EvalInput = Parameters<typeof createEvalUser>[0];
   const allergensOf = async (allergens: unknown) =>
-    (await resolveToken((await createEvalUser({ diet: "nonveg", city: "Pune", allergens } as EvalInput)).token))?.allergens;
+    (await resolveToken((await createEvalUser({ diet: "nonveg", city: "Pune", allergens } as EvalInput)).token))?.profile.allergens;
   expect(await allergensOf("peanut")).toEqual(["peanut"]);
   expect(await allergensOf("tree nut, dairy")).toEqual(["tree_nut", "dairy"]);
   expect(await allergensOf(["Tree-Nuts", "shell fish"])).toEqual(["tree_nut", "shellfish"]);
@@ -191,8 +192,8 @@ test("allergens: a string is one name (or several, comma-separated), any other n
 
 test("the eval token takes the usual diet spellings and still refuses an unknown one", async () => {
   for (const diet of ["non veg", "Non-Vegetarian", "nonvegetarian"]) {
-    expect((await resolveToken((await createEvalUser({ diet, city: "Pune" })).token))?.diet, diet).toBe("nonveg");
+    expect((await resolveToken((await createEvalUser({ diet, city: "Pune" })).token))?.profile.diet, diet).toBe("nonveg");
   }
-  expect((await resolveToken((await createEvalUser({ diet: "Eggtarian", city: "Pune" })).token))?.diet).toBe("eggetarian");
+  expect((await resolveToken((await createEvalUser({ diet: "Eggtarian", city: "Pune" })).token))?.profile.diet).toBe("eggetarian");
   await expect(createEvalUser({ diet: "carnivore", city: "Pune" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
 });
