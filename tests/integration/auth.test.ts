@@ -65,9 +65,6 @@ test("eval user matches the contract", async () => {
 });
 
 test("eval user tolerates untrusted input", async () => {
-  const bad = { diet: "veg", city: "Pune", allergens: "peanut" } as unknown as Parameters<typeof createEvalUser>[0];
-  const { token } = await createEvalUser(bad);
-  expect((await resolveToken(token))?.allergens).toEqual([]);
   for (const budget of [0, -5, 1.5, "100", Number.NaN]) {
     const input = { diet: "veg", city: "Pune", budget } as unknown as Parameters<typeof createEvalUser>[0];
     await expect(createEvalUser(input)).rejects.toMatchObject({ code: "INVALID_INPUT" });
@@ -167,4 +164,24 @@ test("a diet-only update keeps a non-canonical allergen", async () => {
   expect(next).toMatchObject({ diet: "veg", allergens: ["sesame"] });
   const vegan = await updateProfile(p, { diet: "vegan" });
   expect([...vegan.allergens].sort()).toEqual(["dairy", "egg", "sesame"]);
+});
+
+test("allergens: a string is one name (or several, comma-separated), any other non-list is refused, and spellings map", async () => {
+  type EvalInput = Parameters<typeof createEvalUser>[0];
+  const allergensOf = async (allergens: unknown) =>
+    (await resolveToken((await createEvalUser({ diet: "nonveg", city: "Pune", allergens } as EvalInput)).token))?.allergens;
+  expect(await allergensOf("peanut")).toEqual(["peanut"]);
+  expect(await allergensOf("tree nut, dairy")).toEqual(["tree_nut", "dairy"]);
+  expect(await allergensOf(["Tree-Nuts", "shell fish"])).toEqual(["tree_nut", "shellfish"]);
+  for (const bad of [5, true, { name: "peanut" }, [42]]) {
+    await expect(createEvalUser({ diet: "nonveg", city: "Pune", allergens: bad } as EvalInput), JSON.stringify(bad)).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+  }
+
+  const base = { email: "al@x.com", password: "password1", name: "Al", diet: "nonveg", city: "Pune" };
+  const { profile } = await signup({ ...base, allergens: "peanut" as unknown as string[] });
+  expect(profile.allergens).toEqual(["peanut"]);
+  expect((await signup({ ...base, email: "al2@x.com", allergens: ["tree nuts"] })).profile.allergens).toEqual(["tree_nut"]);
+  await expect(signup({ ...base, email: "al3@x.com", allergens: 7 as unknown as string[] })).rejects.toMatchObject({ code: "INVALID_INPUT" });
 });

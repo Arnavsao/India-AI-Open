@@ -53,21 +53,22 @@ export function normalizeDiet(input: string): { diet: Diet; impliedAllergens: Al
   return { diet: DIET_ALIASES[key], impliedAllergens: [] };
 }
 
+// Each name once, in the singular, with "-" and "_" written as a space: normalizeAllergen finds
+// "Tree-Nuts" under "tree nut". The values are the seven canonical allergens.
 const ALLERGEN_SYNONYMS: Record<string, string[]> = {
   peanut: ["peanut"],
-  peanuts: ["peanut"],
   groundnut: ["peanut"],
-  groundnuts: ["peanut"],
   mungfali: ["peanut"],
-  nuts: ["peanut", "tree_nut"],
-  "tree nuts": ["tree_nut"],
+  // "Nuts" in everyday speech means both kinds, so it blocks both.
+  nut: ["peanut", "tree_nut"],
+  "tree nut": ["tree_nut"],
   treenut: ["tree_nut"],
-  tree_nut: ["tree_nut"],
   cashew: ["tree_nut"],
   almond: ["tree_nut"],
   badam: ["tree_nut"],
   kaju: ["tree_nut"],
   walnut: ["tree_nut"],
+  pistachio: ["tree_nut"],
   pista: ["tree_nut"],
   dairy: ["dairy"],
   milk: ["dairy"],
@@ -82,14 +83,13 @@ const ALLERGEN_SYNONYMS: Record<string, string[]> = {
   maida: ["gluten"],
   atta: ["gluten"],
   shellfish: ["shellfish"],
+  "shell fish": ["shellfish"],
   prawn: ["shellfish"],
-  prawns: ["shellfish"],
   shrimp: ["shellfish"],
   crab: ["shellfish"],
   lobster: ["shellfish"],
   jhinga: ["shellfish"],
   egg: ["egg"],
-  eggs: ["egg"],
   anda: ["egg"],
   soy: ["soy"],
   soya: ["soy"],
@@ -98,11 +98,17 @@ const ALLERGEN_SYNONYMS: Record<string, string[]> = {
 };
 
 export function normalizeAllergen(input: string): string[] {
-  const key = input.trim().toLowerCase();
+  // "Tree-Nut", "tree_nut" and "tree  nut" are one spelling: lower case, "-" and "_" as spaces, single spaces.
+  const key = input.toLowerCase().replace(/[-_\s]+/g, " ").trim();
   // A blank allergen would match every dish name later, so treat it as no allergen.
   if (key === "") return [];
-  // hasOwn so keys like "__proto__" are not found on Object.prototype.
-  return Object.hasOwn(ALLERGEN_SYNONYMS, key) ? ALLERGEN_SYNONYMS[key] : [key];
+  // hasOwn so keys like "constructor" are not found on Object.prototype.
+  if (Object.hasOwn(ALLERGEN_SYNONYMS, key)) return ALLERGEN_SYNONYMS[key];
+  // A plural is found under its singular: "cashews", "prawns", "tree nuts".
+  const singular = key.endsWith("s") ? key.slice(0, -1) : key;
+  if (Object.hasOwn(ALLERGEN_SYNONYMS, singular)) return ALLERGEN_SYNONYMS[singular];
+  // Unknown names are kept, so the safety filter can still match them against dish names.
+  return [key];
 }
 
 // Only gluten matters in this dataset: dish names that imply wheat.

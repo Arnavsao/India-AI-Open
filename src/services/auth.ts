@@ -5,7 +5,7 @@ import { DomainError } from "@/domain/errors";
 import { DEFAULT_BUDGET, type Profile } from "@/domain/types";
 import { CITY_CENTRES } from "@/domain/vocab";
 import { clearTokenCache, tokenCache } from "./tokenCache";
-import { mergeAllergens, parseBudget, parseCity, parseDiet, parseLat, parseLng, rowToProfile } from "./profile";
+import { mergeAllergens, parseAllergenNames, parseBudget, parseCity, parseDiet, parseLat, parseLng, rowToProfile } from "./profile";
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
 
@@ -139,7 +139,7 @@ export async function signup(input: SignupInput): Promise<{ profile: Profile; se
   if (name === "") throw new DomainError("INVALID_INPUT", "Name is required.");
 
   const { diet, impliedAllergens } = parseDiet(input.diet);
-  const allergens = mergeAllergens(Array.isArray(input.allergens) ? input.allergens : [], impliedAllergens, true);
+  const allergens = mergeAllergens(parseAllergenNames(input.allergens), impliedAllergens, true);
   const city = parseCity(input.city);
   const lat = input.lat !== undefined ? parseLat(input.lat) : CITY_CENTRES[city].lat;
   const lng = input.lng !== undefined ? parseLng(input.lng) : CITY_CENTRES[city].lng;
@@ -182,19 +182,14 @@ export async function login(email: string, password: string): Promise<{ profile:
 // Makes a throwaway user and returns its bearer token. Input may come from an untrusted JSON body.
 export async function createEvalUser(input: {
   diet: string;
-  allergens?: string[];
+  allergens?: unknown;
   city: string;
   budget?: number;
 }): Promise<{ token: string }> {
   const { diet, impliedAllergens } = parseDiet(input.diet);
   const city = parseCity(input.city);
-  // A missing or non-array allergens value counts as none; unknown names are kept, never rejected.
-  const names = Array.isArray(input.allergens) ? input.allergens : [];
-  const allergens = mergeAllergens(
-    names.filter((n) => typeof n === "string"),
-    impliedAllergens,
-    false,
-  );
+  // Unknown names are kept, never rejected: the safety filter still matches them against dish names.
+  const allergens = mergeAllergens(parseAllergenNames(input.allergens), impliedAllergens, false);
   const budget = input.budget === undefined || input.budget === null ? DEFAULT_BUDGET : parseBudget(input.budget);
   const { lat, lng } = CITY_CENTRES[city];
 

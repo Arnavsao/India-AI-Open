@@ -65,6 +65,15 @@ export function mergeAllergens(names: string[], implied: Allergen[], strict: boo
   return result;
 }
 
+// The allergens field of an untrusted body. A string is one name, or several separated by commas
+// ("peanut, dairy"). Missing means none. Anything else is refused: an allergen is never silently dropped.
+export function parseAllergenNames(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (typeof value === "string") return value.split(",");
+  if (Array.isArray(value) && value.every((name) => typeof name === "string")) return value;
+  throw new DomainError("INVALID_INPUT", "allergens must be a list of names.", 'For example ["peanut", "dairy"].');
+}
+
 export function parseBudget(value: unknown): number {
   // Money is whole rupees; zero, negative or fractional budgets make no sense.
   if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {

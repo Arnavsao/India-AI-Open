@@ -161,3 +161,11 @@ test("setConstraints vegan also excludes dairy", async () => {
   expect(c.restaurant).toBeNull();
   expect(c.warnings).toContain(`REMOVED:${dairy.id}:ALLERGEN_BLOCKED`);
 });
+
+test("set_constraints maps allergen spellings, so a \"tree nut\" limit blocks a tree_nut dish", async () => {
+  const u = await makeUser({ diet: "nonveg" });
+  const treeNut = allDishes().find((d) => d.allergens.includes("tree_nut") && getRestaurant(d.restaurant_id)!.is_open)!;
+  const c = await setConstraints(u, { exclude_allergens: ["tree nut"] });
+  expect(c.constraints.exclude_allergens).toEqual(["tree_nut"]);
+  await expect(addToCart(u, treeNut.id)).rejects.toMatchObject({ code: "ALLERGEN_BLOCKED" });
+});

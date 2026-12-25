@@ -10,7 +10,7 @@ export const POST = handle(async (req) => {
   // createEvalUser checks each field's type and value itself; the casts only tell TypeScript the shape.
   return createEvalUser({
     diet: body.diet as string,
-    allergens: body.allergens as string[] | undefined,
+    allergens: body.allergens,
     city: body.city as string,
     budget: body.budget as number | undefined,
   });

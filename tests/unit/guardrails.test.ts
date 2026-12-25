@@ -62,3 +62,33 @@ test("diet block reports DIET_BLOCKED", () => {
   const nonveg = allDishes().find((d) => d.veg_type === "nonveg")!;
   expect(checkDish({ diet: "veg", allergens: [] }, nonveg)).toMatchObject({ allowed: false, code: "DIET_BLOCKED" });
 });
+
+// Every spelling the vocabulary accepts for each of the seven allergens.
+const SPELLINGS: Record<string, string[]> = {
+  gluten: ["gluten", "Gluten", "wheat", "maida", "atta"],
+  dairy: ["dairy", "milk", "Milk", "lactose", "paneer", "cheese", "curd", "dahi", "doodh"],
+  peanut: ["peanut", "peanuts", "Peanuts", "groundnut", "groundnuts", "mungfali", "nut", "nuts"],
+  tree_nut: [
+    "tree_nut", "tree nut", "tree-nut", "tree nuts", "Tree Nuts", "treenut", "nut", "nuts",
+    "cashew", "cashews", "almond", "almonds", "walnut", "walnuts", "pistachio", "pistachios", "pista", "badam", "kaju",
+  ],
+  soy: ["soy", "soya", "soybean", "soybeans", "tofu"],
+  egg: ["egg", "eggs", "Eggs", "anda"],
+  shellfish: ["shellfish", "shell fish", "shell-fish", "prawn", "prawns", "shrimp", "shrimps", "crab", "crabs", "lobster", "jhinga"],
+};
+
+test("exhaustive: every accepted spelling of an allergen blocks every dish tagged with it, from the profile or from chat", () => {
+  const nonveg: Profile = { ...base, diet: "nonveg", allergens: [] };
+  for (const [allergen, spellings] of Object.entries(SPELLINGS)) {
+    const tagged = allDishes().filter((d) => d.allergens.includes(allergen));
+    expect(tagged.length, allergen).toBeGreaterThan(0);
+    for (const spelling of spellings) {
+      const fromProfile = effectiveRules({ ...nonveg, allergens: [spelling] }, {});
+      const fromChat = effectiveRules(nonveg, { exclude_allergens: [spelling] });
+      for (const dish of tagged) {
+        expect(checkDish(fromProfile, dish).code, `${spelling} ${dish.id}`).toBe("ALLERGEN_BLOCKED");
+        expect(checkDish(fromChat, dish).code, `${spelling} ${dish.id}`).toBe("ALLERGEN_BLOCKED");
+      }
+    }
+  }
+});
