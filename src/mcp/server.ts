@@ -80,7 +80,8 @@ async function run<T>(work: () => T | Promise<T>, summarize: (result: T) => stri
   }
 }
 
-// --- One-line summaries. Facts from the result only; never a restaurant description. ---
+// --- One-line summaries. Facts from the result only; never a restaurant description. Each copes with any
+// result its tool can return, because a summary that threw would turn a saved write into an error. ---
 
 function withWarnings(line: string, warnings: string[]): string {
   return warnings.length > 0 ? `${line} Warnings: ${warnings.join(", ")}.` : line;
@@ -94,7 +95,7 @@ function itemCount(cart: CartView): string {
 function cartSummary(cart: CartView): string {
   if (cart.items.length === 0) return withWarnings("Cart is empty.", cart.warnings);
   return withWarnings(
-    `Cart: ${itemCount(cart)} from ${cart.restaurant!.name}, ₹${cart.total}, ETA ${cart.eta_minutes} min.`,
+    `Cart: ${itemCount(cart)} from ${cart.restaurant?.name ?? "the restaurant"}, ₹${cart.total}, ETA ${cart.eta_minutes} min.`,
     cart.warnings,
   );
 }
@@ -104,7 +105,7 @@ function previewSummary(preview: OrderPreview): string {
     ? ` Needs a second confirmation (${preview.second_confirmation_reasons.join(", ")}).`
     : "";
   return withWarnings(
-    `Order summary: ${itemCount(preview)} from ${preview.restaurant!.name}, ₹${preview.total}, ETA ${preview.eta_minutes} min, ` +
+    `Order summary: ${itemCount(preview)} from ${preview.restaurant?.name ?? "the restaurant"}, ₹${preview.total}, ETA ${preview.eta_minutes} min, ` +
       `to ${preview.address_line || "the profile address"}.${twice} confirmation_id ${preview.confirmation_id} is valid until ${preview.expires_at}.`,
     preview.warnings,
   );

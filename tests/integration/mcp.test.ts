@@ -251,6 +251,17 @@ test("the other tools work end to end, including the second confirmation above â
   });
 });
 
+test("a summary line never turns a result into an error: a cart with no restaurant still reads", async () => {
+  const u = await makeUser({ diet: "nonveg", city: "Bengaluru" });
+  const c = await connect(u);
+  ok<CartView>(await c.callTool({ name: "add_to_cart", arguments: { dish_id: "D0001" } }));
+  // Fakes items whose restaurant is missing, which no cart write leaves; the summary must cope all the same.
+  await sql`update carts set restaurant_id = null where user_id = ${u.userId}`;
+  const viewed = await c.callTool({ name: "view_cart", arguments: {} });
+  expect(ok<CartView>(viewed)).toMatchObject({ restaurant: null, items: [{ dish_id: "D0001", quantity: 1 }] });
+  expect(viewed.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("1 item from the restaurant") });
+});
+
 test("database down: reads still work, writes fail cleanly (Review Focus 5)", async () => {
   const profile = await makeUser({ diet: "nonveg", city: "Bengaluru" });
   const real = sql;
