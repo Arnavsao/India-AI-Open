@@ -50,7 +50,10 @@ export const searchInput = z.preprocess(
         .boolean()
         .optional()
         .describe("true: also return dishes the user's diet or allergens forbid, marked allowed: false. Default false."),
-      limit: z.number().int().min(1).max(20).optional().describe("How many restaurants to return, 1 to 20. Default 5."),
+      limit: z
+        .number()
+        .optional()
+        .describe("How many restaurants to return, 1 to 20 (a value outside is brought inside). Default 5."),
     })
     .strict(),
 );

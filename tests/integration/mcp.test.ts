@@ -124,6 +124,14 @@ test("an empty search says why: dishes the user may not eat, or the filter to us
   expect(summary(indian)).toContain("South Indian, Chinese, Biryani, Street Food, Healthy, Desserts, North Indian, Seafood");
 });
 
+test("a search limit outside 1 to 20 is clamped by the service, not refused by the schema", async () => {
+  const c = await connect(await makeUser({ diet: "nonveg", city: "Bengaluru" }));
+  // Bengaluru has 20 restaurants, all with a dish a nonveg user may eat, so 25 gives the most there are.
+  expect(ok<SearchResult>(await c.callTool({ name: "search_restaurants", arguments: { limit: 25 } })).count).toBe(20);
+  expect(ok<SearchResult>(await c.callTool({ name: "search_restaurants", arguments: { limit: 0 } })).count).toBe(1);
+  expect(ok<SearchResult>(await c.callTool({ name: "search_restaurants", arguments: { limit: 2.7 } })).count).toBe(2);
+});
+
 test("the text content carries a summary line and the full result as JSON, for clients that read only text", async () => {
   const c = await connect(await makeUser({ diet: "nonveg", city: "Bengaluru" }));
   const menu = await c.callTool({ name: "get_menu", arguments: { restaurant_id: "R001" } });
