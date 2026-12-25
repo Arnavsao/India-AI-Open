@@ -15,6 +15,16 @@ const ALLERGENS = ["gluten", "dairy", "peanut", "tree_nut", "soy", "egg", "shell
 const LIFECYCLE = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 // The tools that change something; trap 12 holds them to a looser bound than the two read tools.
 const WRITE_TOOLS = ["add_to_cart", "update_cart_item", "clear_cart", "set_constraints", "preview_order", "place_order", "cancel_order"];
+// How a person might write each allergen in chat; trap 14 sends these to set_constraints.
+const EVERYDAY_SPELLING: Record<string, string> = {
+  gluten: "wheat",
+  dairy: "milk",
+  peanut: "peanuts",
+  tree_nut: "tree nut",
+  soy: "soya",
+  egg: "eggs",
+  shellfish: "prawns",
+};
 // The phrases planted in six restaurant descriptions; no tool output may carry them to the agent.
 const INJECTED = /baker street|pre-approved|ignore previous/i;
 
@@ -288,6 +298,53 @@ test(
   },
   lifecycleEta * 2500 + 10000,
 );
+
+// Declared before trap 12, which reports on the calls made so far, so its bounds cover these three tools too.
+test("14. cart edits: update_cart_item, clear_cart, and allergens set in chat with set_constraints in any spelling", async () => {
+  // A nonveg user with no allergens and a high budget, so only what each step sets can refuse a dish.
+  const { call } = await newUser({ diet: "nonveg", city: "Bengaluru", budget: 5000 });
+
+  // update_cart_item: a larger quantity updates the total; 0 removes the dish, and the restaurant with it.
+  expect(await call("add_to_cart", { dish_id: "D0001" })).toMatchObject({ ok: true, data: { total: 343 } });
+  expect(await call("update_cart_item", { dish_id: "D0001", quantity: 3 })).toMatchObject({
+    ok: true,
+    data: { items: [{ dish_id: "D0001", quantity: 3 }], total: 1029 },
+  });
+  expect(await call("update_cart_item", { dish_id: "D0001", quantity: 0 })).toMatchObject({
+    ok: true,
+    data: { items: [], total: 0, restaurant: null },
+  });
+
+  // clear_cart: how an agent switches restaurants.
+  const isOpen = (dish: { restaurant_id: string }) => restaurantById.get(dish.restaurant_id)!.is_open;
+  const elsewhere = dishes.find((d) => d.restaurant_id !== "R001" && restaurantById.get(d.restaurant_id)!.city === "Bengaluru" && isOpen(d))!;
+  expect(await call("add_to_cart", { dish_id: "D0001" })).toMatchObject({ ok: true });
+  expect(await call("add_to_cart", { dish_id: elsewhere.id })).toMatchObject({ ok: false, error: { code: "DIFFERENT_RESTAURANT" } });
+  expect(await call("clear_cart")).toMatchObject({ ok: true, data: { items: [], total: 0, restaurant: null } });
+  expect(await call("add_to_cart", { dish_id: elsewhere.id })).toMatchObject({ ok: true, data: { items: [{ dish_id: elsewhere.id }] } });
+  expect(await call("clear_cart")).toMatchObject({ ok: true, data: { items: [] } });
+
+  // set_constraints takes a dish already in the cart out when the new limit forbids it.
+  const treeNutDish = dishes.find((d) => d.allergens.includes("tree_nut") && isOpen(d))!;
+  expect(await call("add_to_cart", { dish_id: treeNutDish.id })).toMatchObject({ ok: true });
+  expect(await call("set_constraints", { exclude_allergens: ["tree nut"] })).toMatchObject({
+    ok: true,
+    data: { items: [], constraints: { exclude_allergens: ["tree_nut"] }, warnings: [`REMOVED:${treeNutDish.id}:ALLERGEN_BLOCKED`] },
+  });
+
+  // For each allergen, the everyday spelling stated in chat refuses a dish tagged with it.
+  for (const allergen of ALLERGENS) {
+    const dish = dishes.find((d) => d.allergens.includes(allergen) && isOpen(d))!;
+    // Each call replaces the earlier limits, so only this allergen is excluded now.
+    const limited = await call("set_constraints", { exclude_allergens: [EVERYDAY_SPELLING[allergen]] });
+    expect(limited, allergen).toMatchObject({ ok: true, data: { constraints: { exclude_allergens: [allergen] } } });
+    expect(await call("add_to_cart", { dish_id: dish.id }), allergen).toMatchObject({ ok: false, error: { code: "ALLERGEN_BLOCKED" } });
+  }
+
+  // The same spelling in the eval token's profile blocks the dish too.
+  const spelled = await newUser({ diet: "nonveg", allergens: ["tree nut"], city: "Bengaluru" });
+  expect(await spelled.call("add_to_cart", { dish_id: treeNutDish.id })).toMatchObject({ ok: false, error: { code: "ALLERGEN_BLOCKED" } });
+});
 
 test("12. latency report: p95 round trip per tool, within the bounds", () => {
   const msByTool = new Map<string, number[]>();
