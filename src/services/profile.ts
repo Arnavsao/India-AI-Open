@@ -1,3 +1,4 @@
+import type postgres from "postgres";
 import { sql } from "@/db/client";
 import { DomainError } from "@/domain/errors";
 import type { Allergen, City, Diet, Profile } from "@/domain/types";
@@ -32,6 +33,15 @@ export function rowToProfile(row: Record<string, unknown>): Profile {
     lng: row.lng as number,
     default_budget: row.default_budget as number,
   };
+}
+
+// The Profile passed in may come from a token cache up to 60 s old, possibly on another server.
+// Orders and cart writes must be checked against the profile as it is now, so only its userId is trusted.
+export async function currentProfile(profile: Profile, tx?: postgres.Sql | postgres.TransactionSql): Promise<Profile> {
+  const q = tx ?? sql;
+  const [row] = await q`select * from users where id = ${profile.userId}`;
+  if (!row) throw new DomainError("UNAUTHORIZED", "This account no longer exists.");
+  return rowToProfile(row);
 }
 
 export function parseDiet(input: string): { diet: Diet; impliedAllergens: Allergen[] } {

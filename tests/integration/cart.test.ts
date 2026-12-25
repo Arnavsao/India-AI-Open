@@ -3,6 +3,7 @@ import { allDishes, dishesOf, getRestaurant } from "@/domain/catalogue";
 import { travelMinutes } from "@/domain/eta";
 import { CITY_CENTRES } from "@/domain/vocab";
 import { addToCart, clearCart, getCart, setConstraints, updateCartItem } from "@/services/cart";
+import { updateProfile } from "@/services/profile";
 import { makeUser, resetMutableTables } from "./setup";
 
 beforeEach(async () => {
@@ -168,4 +169,22 @@ test("set_constraints maps allergen spellings, so a \"tree nut\" limit blocks a 
   const c = await setConstraints(u, { exclude_allergens: ["tree nut"] });
   expect(c.constraints.exclude_allergens).toEqual(["tree_nut"]);
   await expect(addToCart(u, treeNut.id)).rejects.toMatchObject({ code: "ALLERGEN_BLOCKED" });
+});
+
+test("cart writes check the profile as it is now, not the cached copy passed in", async () => {
+  // `stale` stands for a Profile from the token cache: it says no allergens and a ₹500 budget.
+  const stale = await makeUser({ diet: "nonveg" });
+  const peanutDish = dishesOf("R001").find((d) => d.allergens.includes("peanut"))!;
+  await addToCart(stale, peanutDish.id);
+  await updateProfile(stale, { allergens: ["peanut"], default_budget: 2000 });
+
+  // set_constraints removes the dish the profile now forbids.
+  const c = await setConstraints(stale, {});
+  expect(c.items).toHaveLength(0);
+  expect(c.warnings).toContain(`REMOVED:${peanutDish.id}:ALLERGEN_BLOCKED`);
+  // add_to_cart refuses it.
+  await expect(addToCart(stale, peanutDish.id)).rejects.toMatchObject({ code: "ALLERGEN_BLOCKED" });
+  // Both writes judge the total against the new ₹2,000 budget.
+  expect(await addToCart(stale, "D0001", 5)).toMatchObject({ total: 1715, within_budget: true, over_budget_by: 0 });
+  expect(await updateCartItem(stale, "D0001", 6)).toMatchObject({ total: 2058, within_budget: false, over_budget_by: 58 });
 });

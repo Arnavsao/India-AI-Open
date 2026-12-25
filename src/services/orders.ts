@@ -12,7 +12,7 @@ import type { Profile } from "@/domain/types";
 import { CONFIRMATION_TTL_MS, DEFAULT_SIM_SPEED, HIGH_VALUE_LIMIT } from "@/domain/types";
 import type { CartRows, CartView } from "./cart";
 import { buildView, loadCartRows } from "./cart";
-import { rowToProfile } from "./profile";
+import { currentProfile } from "./profile";
 
 export interface OrderPreview extends CartView {
   address_line: string;
@@ -42,15 +42,6 @@ const MAX_LIST = 50;
 function simSpeed(): number {
   const fromEnv = Number(process.env.SIM_SPEED);
   return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : DEFAULT_SIM_SPEED;
-}
-
-// The Profile passed in may come from a token cache up to 60 s old, possibly on another server.
-// An order must be checked against the profile as it is now, so only its userId is trusted.
-async function currentProfile(profile: Profile, tx?: postgres.Sql | postgres.TransactionSql): Promise<Profile> {
-  const q = tx ?? sql;
-  const [row] = await q`select * from users where id = ${profile.userId}`;
-  if (!row) throw new DomainError("UNAUTHORIZED", "This account no longer exists.");
-  return rowToProfile(row);
 }
 
 // The fingerprint a confirmation id is bound to: these dishes, quantities and prices, to this address.

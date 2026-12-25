@@ -7,6 +7,7 @@ import { checkDish, effectiveRules } from "@/domain/guardrails";
 import type { Constraints, Dish, Profile } from "@/domain/types";
 import { MAX_QUANTITY } from "@/domain/types";
 import { normalizeAllergen, normalizeDiet } from "@/domain/vocab";
+import { currentProfile } from "./profile";
 
 export interface CartItemView {
   dish_id: string;
@@ -165,7 +166,9 @@ export async function addToCart(profile: Profile, dishId: string, quantity: numb
 
   return sql.begin(async (tx) => {
     await lockCart(tx, profile);
-    const rows = await loadCartRows(profile, tx);
+    // The checks below must see the user's diet, allergens, address and budget as they are now.
+    const current = await currentProfile(profile, tx);
+    const rows = await loadCartRows(current, tx);
     const existing = rows.items.find((i) => i.dish_id === dish.id)?.quantity ?? 0;
 
     // The line itself may not pass 50 either, or a repeated add could get around the cap.
@@ -192,7 +195,7 @@ export async function addToCart(profile: Profile, dishId: string, quantity: numb
     }
 
     // The profile and the chat constraints together decide allergen and diet safety.
-    const rules = effectiveRules(profile, rows.constraints);
+    const rules = effectiveRules(current, rows.constraints);
     const check = checkDish(rules, dish);
     if (!check.allowed) {
       throw new DomainError(
@@ -205,13 +208,13 @@ export async function addToCart(profile: Profile, dishId: string, quantity: numb
     const before = linesOf(rows);
     const after = [...before.filter((l) => l.dish.id !== dish.id), { dish, quantity: existing + quantity }];
     checkBudget(rows.constraints, sumPrices(before), sumPrices(after));
-    checkEta(profile, rows.constraints, dish.restaurant_id, after.map((l) => l.dish.prep_minutes));
+    checkEta(current, rows.constraints, dish.restaurant_id, after.map((l) => l.dish.prep_minutes));
 
     await tx`
-      insert into cart_items (user_id, dish_id, quantity) values (${profile.userId}, ${dish.id}, ${existing + quantity})
+      insert into cart_items (user_id, dish_id, quantity) values (${current.userId}, ${dish.id}, ${existing + quantity})
       on conflict (user_id, dish_id) do update set quantity = excluded.quantity`;
-    await saveCartHeader(tx, profile, dish.restaurant_id);
-    return buildView(profile, await loadCartRows(profile, tx));
+    await saveCartHeader(tx, current, dish.restaurant_id);
+    return buildView(current, await loadCartRows(current, tx));
   });
 }
 
@@ -224,20 +227,22 @@ export async function updateCartItem(profile: Profile, dishId: string, quantity:
 
   return sql.begin(async (tx) => {
     await lockCart(tx, profile);
-    const rows = await loadCartRows(profile, tx);
-    const current = dish ? rows.items.find((i) => i.dish_id === dish.id) : undefined;
+    // The checks below must see the user's diet, allergens, address and budget as they are now.
+    const current = await currentProfile(profile, tx);
+    const rows = await loadCartRows(current, tx);
+    const line = dish ? rows.items.find((i) => i.dish_id === dish.id) : undefined;
     // Only a dish already in the cart can be changed.
-    if (!dish || !current) {
+    if (!dish || !line) {
       throw new DomainError("DISH_NOT_FOUND", `That dish is not in your cart.`, "Use add_to_cart to add it.");
     }
 
     if (quantity === 0) {
-      await tx`delete from cart_items where user_id = ${profile.userId} and dish_id = ${dish.id}`;
+      await tx`delete from cart_items where user_id = ${current.userId} and dish_id = ${dish.id}`;
       // Removing the last dish leaves no restaurant on the cart.
       const lastOne = rows.items.length === 1;
-      await saveCartHeader(tx, profile, lastOne ? null : rows.restaurant_id);
+      await saveCartHeader(tx, current, lastOne ? null : rows.restaurant_id);
     } else {
-      if (quantity > current.quantity) {
+      if (quantity > line.quantity) {
         const restaurant = getRestaurant(dish.restaurant_id)!;
         // The restaurant may have closed since the dish was added.
         if (!restaurant.is_open) {
@@ -246,14 +251,14 @@ export async function updateCartItem(profile: Profile, dishId: string, quantity:
         const before = linesOf(rows);
         const after = before.map((l) => (l.dish.id === dish.id ? { dish, quantity } : l));
         checkBudget(rows.constraints, sumPrices(before), sumPrices(after));
-        checkEta(profile, rows.constraints, dish.restaurant_id, after.map((l) => l.dish.prep_minutes));
+        checkEta(current, rows.constraints, dish.restaurant_id, after.map((l) => l.dish.prep_minutes));
       }
       await tx`
         update cart_items set quantity = ${quantity}
-        where user_id = ${profile.userId} and dish_id = ${dish.id}`;
-      await saveCartHeader(tx, profile, rows.restaurant_id);
+        where user_id = ${current.userId} and dish_id = ${dish.id}`;
+      await saveCartHeader(tx, current, rows.restaurant_id);
     }
-    return buildView(profile, await loadCartRows(profile, tx));
+    return buildView(current, await loadCartRows(current, tx));
   });
 }
 
@@ -307,15 +312,17 @@ export async function setConstraints(profile: Profile, constraints: Constraints)
 
   return sql.begin(async (tx) => {
     await lockCart(tx, profile);
-    const rows = await loadCartRows(profile, tx);
-    const rules = effectiveRules(profile, cleaned);
+    // The dishes are judged against the user's diet and allergens as they are now.
+    const current = await currentProfile(profile, tx);
+    const rows = await loadCartRows(current, tx);
+    const rules = effectiveRules(current, cleaned);
 
     // Dishes the tighter rules now forbid must leave the cart, and the agent is told which.
     const removed: string[] = [];
     for (const item of rows.items) {
       const check = checkDish(rules, getDish(item.dish_id)!);
       if (!check.allowed) {
-        await tx`delete from cart_items where user_id = ${profile.userId} and dish_id = ${item.dish_id}`;
+        await tx`delete from cart_items where user_id = ${current.userId} and dish_id = ${item.dish_id}`;
         removed.push(`REMOVED:${item.dish_id}:${check.code}`);
       }
     }
@@ -324,7 +331,7 @@ export async function setConstraints(profile: Profile, constraints: Constraints)
     await tx`
       update carts set constraints = ${tx.json(cleaned as never)}, restaurant_id = ${left > 0 ? rows.restaurant_id : null},
         updated_at = ${new Date()}
-      where user_id = ${profile.userId}`;
-    return buildView(profile, await loadCartRows(profile, tx), removed);
+      where user_id = ${current.userId}`;
+    return buildView(current, await loadCartRows(current, tx), removed);
   });
 }
