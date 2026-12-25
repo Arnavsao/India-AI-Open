@@ -122,6 +122,19 @@ function linesOf(rows: CartRows): { dish: Dish; quantity: number }[] {
   return rows.items.map((r) => ({ dish: getDish(r.dish_id)!, quantity: r.quantity }));
 }
 
+// Throws if the dish breaks the user's allergens or diet, from the profile and the chat constraints together.
+function checkAllowed(profile: Profile, constraints: Constraints, dish: Dish): void {
+  const check = checkDish(effectiveRules(profile, constraints), dish);
+  // A dish the user must not eat never enters the cart, nor grows in it.
+  if (!check.allowed) {
+    throw new DomainError(
+      check.code!,
+      `${check.reason}, which is in your ${check.code === "ALLERGEN_BLOCKED" ? "allergens" : "diet rules"}.`,
+      "Pick a different dish.",
+    );
+  }
+}
+
 // Throws if the new total passes the budget the user stated in chat.
 function checkBudget(constraints: Constraints, currentTotal: number, newTotal: number): void {
   const limit = constraints.max_total;
@@ -194,16 +207,7 @@ export async function addToCart(profile: Profile, dishId: string, quantity: numb
       );
     }
 
-    // The profile and the chat constraints together decide allergen and diet safety.
-    const rules = effectiveRules(current, rows.constraints);
-    const check = checkDish(rules, dish);
-    if (!check.allowed) {
-      throw new DomainError(
-        check.code!,
-        `${check.reason}, which is in your ${check.code === "ALLERGEN_BLOCKED" ? "allergens" : "diet rules"}.`,
-        "Pick a different dish.",
-      );
-    }
+    checkAllowed(current, rows.constraints, dish);
 
     const before = linesOf(rows);
     const after = [...before.filter((l) => l.dish.id !== dish.id), { dish, quantity: existing + quantity }];
@@ -248,6 +252,8 @@ export async function updateCartItem(profile: Profile, dishId: string, quantity:
         if (!restaurant.is_open) {
           throw new DomainError("RESTAURANT_CLOSED", `${restaurant.name} is closed right now.`);
         }
+        // The profile or the chat constraints may have tightened since the dish was added.
+        checkAllowed(current, rows.constraints, dish);
         const before = linesOf(rows);
         const after = before.map((l) => (l.dish.id === dish.id ? { dish, quantity } : l));
         checkBudget(rows.constraints, sumPrices(before), sumPrices(after));

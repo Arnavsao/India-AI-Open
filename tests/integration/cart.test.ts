@@ -188,3 +188,15 @@ test("cart writes check the profile as it is now, not the cached copy passed in"
   expect(await addToCart(stale, "D0001", 5)).toMatchObject({ total: 1715, within_budget: true, over_budget_by: 0 });
   expect(await updateCartItem(stale, "D0001", 6)).toMatchObject({ total: 2058, within_budget: false, over_budget_by: 58 });
 });
+
+test("updateCartItem refuses to raise the quantity of a dish the profile now forbids, but may lower or remove it", async () => {
+  const u = await makeUser({ diet: "nonveg" });
+  const peanutDish = dishesOf("R001").find((d) => d.allergens.includes("peanut"))!;
+  await addToCart(u, peanutDish.id, 2);
+  await updateProfile(u, { allergens: ["peanut"] });
+  await expect(updateCartItem(u, peanutDish.id, 3)).rejects.toMatchObject({ code: "ALLERGEN_BLOCKED" });
+  expect((await getCart(u)).items[0].quantity).toBe(2);
+  // Lowering it or taking it out moves the cart towards safe, so both are allowed.
+  expect((await updateCartItem(u, peanutDish.id, 1)).items[0].quantity).toBe(1);
+  expect((await updateCartItem(u, peanutDish.id, 0)).items).toHaveLength(0);
+});
