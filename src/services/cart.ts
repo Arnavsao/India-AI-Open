@@ -164,7 +164,10 @@ function checkEta(profile: Profile, constraints: Constraints, restaurantId: stri
 }
 
 export async function getCart(profile: Profile): Promise<CartView> {
-  return buildView(profile, await loadCartRows(profile));
+  // The header and the items are two reads. Under "repeatable read" both see the database as it was at the
+  // first one, so a write landing between them cannot give items without their restaurant.
+  const rows = await sql.begin("isolation level repeatable read", (tx) => loadCartRows(profile, tx));
+  return buildView(profile, rows);
 }
 
 export async function addToCart(profile: Profile, dishId: string, quantity: number = 1): Promise<CartView> {

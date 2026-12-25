@@ -194,6 +194,11 @@ export async function previewOrder(profile: Profile): Promise<OrderPreview> {
     if (rows.items.length === 0) {
       throw new DomainError("CART_EMPTY", "Your cart is empty.", "Add dishes with add_to_cart first.");
     }
+    // With no cart row yet, the lock above locked nothing, so a first add_to_cart can land between the two
+    // reads. Then they describe no one cart; a moment later they will.
+    if (!cartHangsTogether(rows)) {
+      throw new DomainError("TEMPORARILY_UNAVAILABLE", "Your cart changed while it was being read.", "Call preview_order again.");
+    }
 
     const view = buildView(current, rows);
     checkCart(current, rows, view);

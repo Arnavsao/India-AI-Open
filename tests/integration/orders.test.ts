@@ -100,6 +100,21 @@ test("two confirmations for one cart, placed at once, still create exactly one o
   expect(used).toBe(1);
 });
 
+test("a preview of a cart that does not hang together is a typed error, never a crash", async () => {
+  vi.setSystemTime(T0);
+  const u = await makeUser({ diet: "nonveg" });
+  await addToCart(u, "D0001");
+  // Each update fakes what a first add_to_cart could leave between the preview's two reads, when there was no
+  // cart row yet to lock: items with no restaurant, or items under another restaurant.
+  await sql`update carts set restaurant_id = null where user_id = ${u.userId}`;
+  await expect(previewOrder(u)).rejects.toMatchObject({ code: "TEMPORARILY_UNAVAILABLE", hint: "Call preview_order again." });
+  await sql`update carts set restaurant_id = 'R002' where user_id = ${u.userId}`;
+  await expect(previewOrder(u)).rejects.toMatchObject({ code: "TEMPORARILY_UNAVAILABLE" });
+  // Neither preview issued a confirmation id.
+  const [{ n }] = await sql`select count(*)::int as n from order_confirmations where user_id = ${u.userId}`;
+  expect(n).toBe(0);
+});
+
 test("a cart read that does not hang together is a typed CONFIRMATION_STALE, never a crash", async () => {
   vi.setSystemTime(T0);
   const u = await makeUser({ diet: "nonveg" });
