@@ -61,3 +61,24 @@ test("allergen spellings: hyphens and underscores read as spaces, and a plural i
   // An unknown name keeps its words, spaced, for the dish-name fallback.
   expect(normalizeAllergen("Sesame-Oil")).toEqual(["sesame oil"]);
 });
+
+test("diet spellings: veg, non-veg and eggetarian in the ways people write them", () => {
+  const cases: [string, string][] = [
+    ["veg", "veg"],
+    ["Vegetarian", "veg"],
+    ["nonveg", "nonveg"],
+    ["non veg", "nonveg"],
+    ["Non-Veg", "nonveg"],
+    ["non_veg", "nonveg"],
+    ["non-vegetarian", "nonveg"],
+    ["nonvegetarian", "nonveg"],
+    ["Non Vegetarian", "nonveg"],
+    ["eggetarian", "eggetarian"],
+    ["eggitarian", "eggetarian"],
+    ["eggtarian", "eggetarian"],
+    ["Egg-etarian", "eggetarian"],
+    ["jain", "jain"],
+  ];
+  for (const [input, diet] of cases) expect(normalizeDiet(input), input).toEqual({ diet, impliedAllergens: [] });
+  expect(normalizeDiet("pescatarian")).toBeNull();
+});

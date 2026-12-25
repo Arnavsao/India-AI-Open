@@ -31,6 +31,8 @@ export function normalizeCity(input: string): City | null {
   return Object.hasOwn(CITY_ALIASES, key) ? CITY_ALIASES[key] : null;
 }
 
+// Keys are written without spaces, hyphens or underscores: normalizeDiet removes them from the input,
+// so "Non-Veg", "non veg" and "non_veg" all become "nonveg".
 const DIET_ALIASES: Record<string, Diet> = {
   veg: "veg",
   vegetarian: "veg",
@@ -38,14 +40,13 @@ const DIET_ALIASES: Record<string, Diet> = {
   jain: "jain",
   eggetarian: "eggetarian",
   eggitarian: "eggetarian",
+  eggtarian: "eggetarian",
   nonveg: "nonveg",
-  "non-veg": "nonveg",
-  non_veg: "nonveg",
-  "non vegetarian": "nonveg",
+  nonvegetarian: "nonveg",
 };
 
 export function normalizeDiet(input: string): { diet: Diet; impliedAllergens: Allergen[] } | null {
-  const key = input.trim().toLowerCase();
+  const key = input.toLowerCase().replace(/[-_\s]/g, "");
   // Vegan is vegetarian plus no dairy and no egg.
   if (key === "vegan") return { diet: "veg", impliedAllergens: ["dairy", "egg"] };
   // hasOwn so keys like "toString" are not found on Object.prototype.

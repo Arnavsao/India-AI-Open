@@ -185,3 +185,11 @@ test("allergens: a string is one name (or several, comma-separated), any other n
   expect((await signup({ ...base, email: "al2@x.com", allergens: ["tree nuts"] })).profile.allergens).toEqual(["tree_nut"]);
   await expect(signup({ ...base, email: "al3@x.com", allergens: 7 as unknown as string[] })).rejects.toMatchObject({ code: "INVALID_INPUT" });
 });
+
+test("the eval token takes the usual diet spellings and still refuses an unknown one", async () => {
+  for (const diet of ["non veg", "Non-Vegetarian", "nonvegetarian"]) {
+    expect((await resolveToken((await createEvalUser({ diet, city: "Pune" })).token))?.diet, diet).toBe("nonveg");
+  }
+  expect((await resolveToken((await createEvalUser({ diet: "Eggtarian", city: "Pune" })).token))?.diet).toBe("eggetarian");
+  await expect(createEvalUser({ diet: "carnivore", city: "Pune" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+});
