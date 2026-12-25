@@ -1,11 +1,11 @@
 import type postgres from "postgres";
 import { sql } from "@/db/client";
 import { DomainError } from "@/domain/errors";
+import { CANONICAL_ALLERGENS } from "@/domain/guardrails";
 import type { Allergen, City, Diet, Profile } from "@/domain/types";
 import { evictUserFromTokenCache } from "./tokenCache";
 import { CITY_CENTRES, normalizeAllergen, normalizeCity, normalizeDiet } from "@/domain/vocab";
 
-export const CANONICAL_ALLERGENS: Allergen[] = ["gluten", "dairy", "peanut", "tree_nut", "soy", "egg", "shellfish"];
 export const DIETS: Diet[] = ["veg", "jain", "eggetarian", "nonveg"];
 export const CITIES = Object.keys(CITY_CENTRES) as City[];
 
@@ -65,7 +65,7 @@ export function mergeAllergens(names: string[], implied: Allergen[], strict: boo
   for (const name of names) {
     for (const mapped of normalizeAllergen(String(name))) {
       // An unknown allergen would be silently ignored by the safety filter, so refuse it.
-      if (strict && !CANONICAL_ALLERGENS.includes(mapped as Allergen)) {
+      if (strict && !CANONICAL_ALLERGENS.includes(mapped)) {
         throw new DomainError("INVALID_INPUT", `Unknown allergen "${name}".`, `Use any of: ${CANONICAL_ALLERGENS.join(", ")}.`);
       }
       if (!result.includes(mapped)) result.push(mapped);
