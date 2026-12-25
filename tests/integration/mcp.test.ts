@@ -64,6 +64,9 @@ test("lists the 12 tools, each with input and output schemas", async () => {
   expect(tools.find((t) => t.name === "add_to_cart")!.annotations?.destructiveHint).toBe(false);
   expect(c.getServerVersion()).toMatchObject({ name: "twiggy", version: packageJson.version });
   expect(c.getInstructions()).toMatch(/preview_order.*place_order.*address/);
+  // Neither read tool applies chat limits (R4), and both say so, so an agent does not trust allowed: true too far.
+  const caveat = "Allergens and limits added with set_constraints are not applied here, but add_to_cart enforces them.";
+  for (const name of ["search_restaurants", "get_menu"]) expect(tools.find((t) => t.name === name)!.description, name).toContain(caveat);
 });
 
 test("no advertised input schema mentions null, so clients with single-type schemas can register every tool", async () => {
