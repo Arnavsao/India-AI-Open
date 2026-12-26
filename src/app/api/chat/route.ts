@@ -28,7 +28,7 @@ function parseConfirm(value: unknown): ConfirmClick | undefined {
   return { confirmation_id, second: second === true };
 }
 
-// POST /api/chat with { messages, confirm?, model? }: streams Genie's reply (AI SDK UI message stream).
+// POST /api/chat with { messages, confirm?, review?, model? }: streams Genie's reply (AI SDK UI message stream).
 export const POST = handle(async (req) => {
   const profile = await requireUser(req);
   // Model calls cost money, and anyone can make an eval user, so both the user and the address are limited.
@@ -38,6 +38,6 @@ export const POST = handle(async (req) => {
   const confirm = parseConfirm(body.confirm);
   const modelId = isModelId(body.model) ? body.model : DEFAULT_MODEL;
   return createUIMessageStreamResponse({
-    stream: runTurn({ profile, messages, confirm, model: modelFor(modelId), modelId, signal: req.signal }),
+    stream: runTurn({ profile, messages, confirm, review: body.review === true, model: modelFor(modelId), modelId, signal: req.signal }),
   });
 });

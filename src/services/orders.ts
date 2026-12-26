@@ -322,8 +322,7 @@ export async function placeOrder(
 }
 
 // The order with this id, or the user's latest when no id is given.
-export async function trackOrder(profile: Profile, orderId?: string): Promise<OrderView> {
-  const now = new Date();
+async function loadOrder(profile: Profile, orderId?: string): Promise<{ order: postgres.Row; items: postgres.Row[] }> {
   let order: postgres.Row | undefined;
   if (orderId === undefined) {
     [order] = await sql`select * from orders where user_id = ${profile.userId} order by placed_at desc limit 1`;
@@ -334,7 +333,36 @@ export async function trackOrder(profile: Profile, orderId?: string): Promise<Or
   if (!order) throw new DomainError("ORDER_NOT_FOUND", "No such order.", "Call track_order with no id for your latest order.");
   const items = await sql`
     select dish_id, name, quantity, unit_price from order_items where order_id = ${order.id} order by dish_id`;
+  return { order, items };
+}
+
+export async function trackOrder(profile: Profile, orderId?: string): Promise<OrderView> {
+  const now = new Date();
+  const { order, items } = await loadOrder(profile, orderId);
   return toOrderView(order, items, now);
+}
+
+// One message of the live tracking stream.
+export interface OrderUpdate {
+  order: OrderView;
+  ms_to_next: number | null; // real time until the next status change; null when the order is finished
+  ms_to_delivery: number; // real time until delivery
+  ms_per_minute: number; // real time one simulated minute takes, so the page can count down by itself
+}
+
+// Every status time is planned when the order is placed, so the stream knows how long to sleep until the next one.
+export async function orderUpdate(profile: Profile, orderId: string): Promise<OrderUpdate> {
+  const now = new Date();
+  const { order, items } = await loadOrder(profile, orderId);
+  const view = toOrderView(order, items, now);
+  const finished = view.status === "CANCELLED" || view.status === "DELIVERED";
+  const waits = Object.values(scheduleOf(order)).map((at: Date) => at.getTime() - now.getTime()).filter((ms) => ms > 0);
+  return {
+    order: view,
+    ms_to_next: finished || waits.length === 0 ? null : Math.min(...waits),
+    ms_to_delivery: finished ? 0 : Math.max(0, ...waits),
+    ms_per_minute: 60_000 / simSpeed(),
+  };
 }
 
 // The order summary the user was last shown and may now say yes to: the newest confirmation that is unused and

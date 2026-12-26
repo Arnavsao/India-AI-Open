@@ -21,6 +21,7 @@ export interface TurnInput {
   profile: Profile;
   messages: GenieMessage[]; // the browser's copy of the chat; the last one is the user's new message
   confirm?: ConfirmClick;
+  review?: boolean; // the cart panel's "Review order" button: show the summary, no model needed
   model: LanguageModel;
   modelId: string;
   signal?: AbortSignal;
@@ -100,31 +101,35 @@ function placedText(order: OrderView): string {
   return `Order placed. ${order.restaurant.name} has it, ₹${order.total}, arriving in about ${order.minutes_remaining} minutes.`;
 }
 
-// Places a pending order straight from code: about a database round trip instead of a model call. Returns false
-// when this needs the model after all (nothing has been written then).
-async function confirmWithoutModel(writer: Writer, profile: Profile, click: ConfirmClick, fromButton: boolean): Promise<boolean> {
+// Calls Genie's tools from code instead of from a model, writing each call into the trace exactly as a model's
+// call would appear. `show` can keep a failure out of the trace.
+type RunTool = (name: string, input: Record<string, unknown>, show?: (code: string) => boolean) => Promise<ToolOutput>;
+
+async function withTools(writer: Writer, profile: Profile, gates: TurnGates, work: (run: RunTool) => Promise<boolean>): Promise<boolean> {
   const client = await connectTools(profile);
   try {
-    // The button carries its own proof (an id only preview_order can issue), and place_order checks everything else.
-    const gates: TurnGates = {
-      pending: { confirmation_id: click.confirmation_id, total: 0, challenged: click.second },
-      asked: false,
-      cartChanged: false,
-    };
     const tools = await genieTools(client, gates, { mayAsk: false });
-
-    // Runs one tool and puts it in the trace exactly as a model's call would appear.
-    const run = async (name: string, input: Record<string, unknown>, showFailure: (code: string) => boolean): Promise<ToolOutput> => {
+    return await work(async (name, input, show = () => true) => {
       const toolCallId = crypto.randomUUID();
       const output = (await tools[name].execute!(input, { toolCallId, messages: [], context: {} })) as ToolOutput;
-      if (output.ok || showFailure(output.error!.code)) {
+      if (output.ok || show(output.error!.code)) {
         writer.write({ type: "tool-input-available", toolCallId, toolName: name, input });
         writer.write({ type: "tool-output-available", toolCallId, output });
         await pushState(writer, profile, name, output);
       }
       return output;
-    };
+    });
+  } finally {
+    await client.close();
+  }
+}
 
+// Places a pending order straight from code: a few database round trips instead of a model call. Returns false
+// when this needs the model after all (nothing has been written then).
+function confirmWithoutModel(writer: Writer, profile: Profile, click: ConfirmClick, fromButton: boolean): Promise<boolean> {
+  // The click carries its own proof (an id only preview_order can issue), and place_order checks everything else.
+  const pending: Pending = { confirmation_id: click.confirmation_id, total: 0, challenged: click.second };
+  return withTools(writer, profile, { pending, asked: false, cartChanged: false }, async (run) => {
     const input = { confirmation_id: click.confirmation_id, ...(click.second && { second_confirmation: true }) };
     const placed = await run("place_order", input, (code) => fromButton || code === "RECONFIRMATION_REQUIRED");
     if (placed.ok) {
@@ -133,22 +138,30 @@ async function confirmWithoutModel(writer: Writer, profile: Profile, click: Conf
     }
     const { code, message } = placed.error!;
     if (code === "RECONFIRMATION_REQUIRED") {
-      say(writer, `Just checking, because this is a big one: ${message.replace(/ \([A-Z0-9_, ]+\)/, "").replace(/, so the user.*/, "")}. Shall I still place it?`);
+      // Only the reason is for the user; the codes and the instruction after it are for agents.
+      const reason = message.replace(/ \([A-Z0-9_, ]+\), so the user.*$/, "");
+      say(writer, `Before I place it: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}. Shall I still place it?`);
       return true;
     }
     if (!fromButton) return false;
 
     // The summary went out of date while it was on screen: show the current one and ask again.
     if (code === "CONFIRMATION_STALE" || code === "CONFIRMATION_EXPIRED") {
-      const preview = await run("preview_order", {}, () => true);
+      const preview = await run("preview_order", {});
       say(writer, preview.ok ? "That summary was out of date, so here is the current one. Shall I place it?" : preview.error!.message);
       return true;
     }
     say(writer, message);
     return true;
-  } finally {
-    await client.close();
-  }
+  });
+}
+
+function reviewWithoutModel(writer: Writer, profile: Profile): Promise<boolean> {
+  return withTools(writer, profile, { pending: null, asked: false, cartChanged: false }, async (run) => {
+    const preview = await run("preview_order", {});
+    say(writer, preview.ok ? "Here is your order. Shall I place it?" : preview.error!.message);
+    return true;
+  });
 }
 
 // ---- the path with a model ----
@@ -222,6 +235,9 @@ export function runTurn(input: TurnInput) {
       let metadata: GenieMetadata | null = null;
       if (confirm) {
         await confirmWithoutModel(writer, profile, confirm, true);
+        metadata = byCode();
+      } else if (input.review) {
+        await reviewWithoutModel(writer, profile);
         metadata = byCode();
       } else if (isPlainYes(textOf(messages.at(-1)!))) {
         const pending = await pendingConfirmation(profile, startedAt);
