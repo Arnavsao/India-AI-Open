@@ -57,6 +57,11 @@ export interface SearchResult {
   hidden_dish_count: number;
 }
 
+export interface MenuView {
+  restaurant: RestaurantView;
+  dishes: DishView[];
+}
+
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 20;
 const MAX_DISHES_PER_RESTAURANT = 3;
@@ -200,7 +205,7 @@ export function menuFor(
   profile: Profile,
   rules: Rules,
   restaurantId: string,
-): { restaurant: RestaurantView; dishes: DishView[] } {
+): MenuView {
   const restaurant = getRestaurant(restaurantId);
   if (!restaurant) {
     throw new DomainError("RESTAURANT_NOT_FOUND", `No restaurant with id "${restaurantId}"`, "Use search_restaurants to find ids");

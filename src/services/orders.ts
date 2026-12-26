@@ -337,6 +337,25 @@ export async function trackOrder(profile: Profile, orderId?: string): Promise<Or
   return toOrderView(order, items, now);
 }
 
+// The order summary the user was last shown and may now say yes to: the newest confirmation that is unused and
+// not expired, issued before `before`. challenged is true once place_order has asked for the second yes.
+export async function pendingConfirmation(
+  profile: Profile,
+  before: Date,
+): Promise<{ confirmation_id: string; total: number; challenged: boolean } | null> {
+  const [row] = await sql`
+    select id, total, high_value_challenged_at from order_confirmations
+    where user_id = ${profile.userId} and used_at is null and expires_at > ${before} and created_at < ${before}
+    order by created_at desc limit 1`;
+  if (!row) return null;
+  const challengedAt = row.high_value_challenged_at as Date | null;
+  return {
+    confirmation_id: row.id as string,
+    total: row.total as number,
+    challenged: challengedAt !== null && challengedAt.getTime() < before.getTime(),
+  };
+}
+
 export async function cancelOrder(profile: Profile, orderId: string): Promise<OrderView> {
   const now = new Date();
   return sql.begin(async (tx) => {
