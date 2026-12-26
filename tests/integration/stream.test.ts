@@ -28,7 +28,7 @@ function updates(body: string): OrderUpdate[] {
 }
 
 test("sends every status once, then closes when delivered", async () => {
-  vi.stubEnv("SIM_SPEED", "3000"); // one simulated minute lasts 20 ms
+  vi.stubEnv("SIM_SPEED", "600"); // one simulated minute lasts 100 ms, well above the 20 ms the stream wakes up late
   const me = await makeUser();
   const placed = await order(me);
   const res = await open(me, placed.order_id);
