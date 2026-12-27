@@ -8,12 +8,13 @@ jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+      DATABASE_URL: postgresql://postgres@127.0.0.1:54322/postgres
     services:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_PASSWORD: postgres
+          # A throwaway database on the CI machine, so it needs no password.
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 54322:5432
         options: >-
