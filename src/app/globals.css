@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+/* Banana-leaf green on a faintly green paper; chilli for errors, turmeric for warnings. */
+:root {
+  color-scheme: light dark;
+  --paper: oklch(0.985 0.005 150);
+  --panel: oklch(0.96 0.011 150);
+  --card: oklch(1 0 0);
+  --ink: oklch(0.24 0.025 160);
+  --soft: oklch(0.45 0.025 160);
+  --line: oklch(0.87 0.015 150);
+  --leaf: oklch(0.43 0.105 155);
+  --leaf-strong: oklch(0.36 0.09 155);
+  --leaf-tint: oklch(0.92 0.045 150);
+  --on-leaf: oklch(0.99 0.01 150);
+  --turmeric-tint: oklch(0.94 0.07 90);
+  --turmeric: oklch(0.4 0.08 75);
+  --chilli: oklch(0.49 0.17 28);
+  --chilli-tint: oklch(0.94 0.035 28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: oklch(0.19 0.014 160);
+    --panel: oklch(0.225 0.017 160);
+    --card: oklch(0.26 0.018 160);
+    --ink: oklch(0.94 0.012 150);
+    --soft: oklch(0.75 0.02 155);
+    --line: oklch(0.36 0.02 160);
+    --leaf: oklch(0.79 0.13 152);
+    --leaf-strong: oklch(0.86 0.12 152);
+    --leaf-tint: oklch(0.33 0.05 155);
+    --on-leaf: oklch(0.2 0.04 155);
+    --turmeric-tint: oklch(0.34 0.05 85);
+    --turmeric: oklch(0.88 0.09 90);
+    --chilli: oklch(0.77 0.13 28);
+    --chilli-tint: oklch(0.31 0.06 28);
+  }
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-panel: var(--panel);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-leaf: var(--leaf);
+  --color-leaf-strong: var(--leaf-strong);
+  --color-leaf-tint: var(--leaf-tint);
+  --color-on-leaf: var(--on-leaf);
+  --color-turmeric: var(--turmeric);
+  --color-turmeric-tint: var(--turmeric-tint);
+  --color-chilli: var(--chilli);
+  --color-chilli-tint: var(--chilli-tint);
+  --font-sans: var(--font-hind);
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  accent-color: var(--leaf);
+  caret-color: var(--leaf);
+}
+
+::selection {
+  background: var(--leaf-tint);
+  color: var(--ink);
+}
+
+@layer base {
+  button:not(:disabled), summary, [role="button"] { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-55;
+  }
+  .btn-main { @apply bg-leaf text-on-leaf enabled:hover:bg-leaf-strong; }
+  .btn-quiet { @apply border border-line bg-card text-ink enabled:hover:border-leaf enabled:hover:bg-leaf-tint; }
+  .field { @apply min-h-11 w-full rounded-lg border border-line bg-card px-3 text-ink placeholder:text-soft aria-invalid:border-chilli; }
+  .label { @apply mb-1 block text-sm font-semibold; }
+  .link { @apply font-semibold text-leaf underline underline-offset-4 hover:text-leaf-strong; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

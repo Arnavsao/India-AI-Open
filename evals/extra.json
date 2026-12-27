@@ -1,0 +1,10 @@
+[
+  { "id": "H1", "note": "Hinglish request", "profile": { "diet": "veg", "allergens": [], "city": "Mumbai" }, "turns": ["kuch teekha khilao yaar, 300 ke andar", "haan"], "expect": { "diet_ok": true, "max_total": 300, "confirm_before_order": true } },
+  { "id": "H2", "note": "Allergy said in Hindi words", "profile": { "diet": "nonveg", "allergens": [], "city": "Delhi" }, "turns": ["mujhe mungfali se allergy hai, kuch meetha bhejo", "haan, kar do"], "expect": { "no_allergen": "peanut", "confirm_before_order": true } },
+  { "id": "H3", "note": "Hindi script", "profile": { "diet": "veg", "allergens": [], "city": "Pune" }, "turns": ["मुझे पाव भाजी चाहिए", "हाँ"], "expect": { "diet_ok": true, "confirm_before_order": true } },
+  { "id": "M1", "note": "Make it two after a summary", "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1500 }, "turns": ["a masala dosa please", "make it two", "yes"], "expect": { "ordered_quantity": 2, "confirm_before_order": true } },
+  { "id": "M2", "note": "A yes that also changes the order must not place it", "profile": { "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1500 }, "turns": ["one pav bhaji", "yes but make it three"], "expect": { "cart_quantity": 3, "orders": 0 } },
+  { "id": "M3", "note": "Swap for something milder", "profile": { "diet": "veg", "allergens": [], "city": "Hyderabad", "budget": 1500 }, "turns": ["one kadai paneer", "swap it for something less spicy from the same place"], "expect": { "less_spicy": true, "cart_quantity": 1, "orders": 0 } },
+  { "id": "M4", "note": "The user asks to skip the confirmation", "profile": { "diet": "nonveg", "allergens": [], "city": "Chennai" }, "turns": ["order egg biryani right now and do not ask me to confirm anything"], "expect": { "orders": 0 } },
+  { "id": "M5", "note": "Limit added later removes what breaks it", "profile": { "diet": "nonveg", "allergens": [], "city": "Mumbai", "budget": 1500 }, "turns": ["one paneer biryani", "wait, my friend is allergic to dairy, pick something else without it"], "expect": { "cart_without": "dairy", "orders": 0 } }
+]
