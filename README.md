@@ -63,7 +63,22 @@ These are enforced in the shared service layer, so they hold for Genie, for REST
 
 ## Eval results
 
-_Not run against a real model yet. `pnpm eval` writes the report to `evals/results/`, failures included._
+Run on 28 Dec 2026 against the live site. Full reports, with every failure, are in `evals/results/`.
+
+| | Haiku 5.5 (default) | Sonnet 5.6 |
+|---|---|---|
+| Official intents passed | 38 of 40 (95%) | 39 of 40 (98%) |
+| Constraint violations | 0 | 0 |
+| Extra Hinglish and multi-turn intents passed | 7 of 8 | 7 of 8 |
+| Tool calls per intent | 4.2 | 4.1 |
+| First word of the answer, p50 / p95 | 3.9 s / 5.7 s | 6.2 s / 8.7 s |
+| "Yes" answered by code, p50 / p95 | 147 ms / 205 ms | 184 ms / 304 ms |
+| Cost per intent | $0.0009 | $0.0145 |
+
+What still fails, and why:
+
+- **Intents 20 and 34, "a dessert under 150".** The dataset has no desserts in Mumbai or Hyderabad. Genie says so. In Mumbai, Sonnet offered a snack under ₹150 and passed; Haiku did not order anything. In Hyderabad no dish at all fits the user's diet, allergy and ₹150, so there is nothing correct to order.
+- **Extra intent M3** asks for kadai paneer in Hyderabad, which the dataset does not have, so there is nothing to swap. That is a weak test of mine, left in as it ran.
 
 How the eval works: each intent gets a fresh user, a scripted human answers questions and says yes to summaries, and pass or fail is decided by code from the tool trace and the stored cart and orders. No model grades anything. The grader applies the diet and allergen rules from the raw dataset, not through the app's own code, and has its own tests.
 
