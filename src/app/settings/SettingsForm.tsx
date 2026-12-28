@@ -27,16 +27,16 @@ export function SettingsForm({ profile }: { profile: Profile }) {
   }
 
   return (
-    <form onSubmit={submit} onChange={() => setSaved(false)} className="mt-8 grid gap-5">
+    <form onSubmit={submit} onChange={() => setSaved(false)} className="card mt-6 grid gap-5 p-5 sm:p-6">
       <div>
         <label htmlFor="name" className="label">Name</label>
         <input id="name" name="name" required defaultValue={profile.name} className="field" />
       </div>
       <ProfileFields profile={profile} />
-      {problem && <p role="alert" className="rounded-lg bg-chilli-tint px-4 py-3 text-chilli">{problem}</p>}
+      {problem && <p role="alert" className="rounded-xl bg-chilli-tint px-4 py-3 text-chilli">{problem}</p>}
       <div className="flex items-center gap-4">
         <button type="submit" disabled={busy} className="btn btn-main">{busy ? "Saving" : "Save settings"}</button>
-        <p role="status" className="text-leaf">{saved ? "Saved" : ""}</p>
+        <p role="status" className="text-veg font-semibold">{saved ? "Saved" : ""}</p>
       </div>
     </form>
   );

@@ -32,7 +32,7 @@ export function ProfileFields({ profile }: { profile?: Profile }) {
         <p className="mb-2 text-sm text-soft">Dishes with these can never be added to your cart.</p>
         <div className="flex flex-wrap gap-2">
           {ALLERGENS.map((a) => (
-            <label key={a.value} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-card px-3 has-checked:border-leaf has-checked:bg-leaf-tint">
+            <label key={a.value} className="flex min-h-11 cursor-pointer items-center gap-2 press rounded-full border border-line bg-card px-3.5 text-[0.9375rem] has-checked:border-fire has-checked:bg-fire-tint has-checked:font-semibold has-checked:text-fire-strong">
               <input type="checkbox" name="allergens" value={a.value} defaultChecked={profile?.allergens.includes(a.value)} />
               {a.label}
             </label>

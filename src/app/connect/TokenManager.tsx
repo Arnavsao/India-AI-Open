@@ -13,12 +13,12 @@ function CopyBlock({ label, text }: { label: string; text: string }) {
     <div>
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-semibold">{label}</h3>
-        <button type="button" className="min-h-11 text-sm text-leaf underline underline-offset-4"
+        <button type="button" className="min-h-11 text-sm text-fire underline underline-offset-4"
           onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false))}>
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <pre tabIndex={0} className="overflow-x-auto rounded-lg border border-line bg-panel p-3 font-mono text-sm">{text}</pre>
+      <pre tabIndex={0} className="overflow-x-auto rounded-xl border border-line bg-panel p-3 font-mono text-sm">{text}</pre>
     </div>
   );
 }
@@ -70,7 +70,7 @@ export function TokenManager({ origin, initial }: { origin: string; initial: Tok
         </form>
         {problem && <p role="alert" className="mt-3 text-chilli">{problem}</p>}
         {fresh && (
-          <div role="status" className="mt-4 rounded-lg bg-turmeric-tint p-4 text-turmeric">
+          <div role="status" className="mt-4 rounded-xl bg-turmeric-tint p-4 text-turmeric">
             <p className="font-semibold">Copy this token now. It is not shown again.</p>
             <p className="mt-1 break-all font-mono text-sm">{fresh}</p>
           </div>

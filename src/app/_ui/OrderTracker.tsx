@@ -3,26 +3,24 @@
 import { useState } from "react";
 import type { OrderView } from "@/services/orders";
 import { api, messageOf, rupees } from "./api";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 
-const STAGES = [
-  { status: "PLACED", label: "Placed" },
-  { status: "ACCEPTED", label: "Accepted" },
-  { status: "PREPARING", label: "Being cooked" },
-  { status: "OUT_FOR_DELIVERY", label: "On the way" },
-  { status: "DELIVERED", label: "Delivered" },
-] as const;
+const STAGES: { status: OrderView["status"]; label: string; icon: IconName }[] = [
+  { status: "PLACED", label: "Order placed", icon: "receipt" },
+  { status: "ACCEPTED", label: "Restaurant accepted", icon: "check" },
+  { status: "PREPARING", label: "Being cooked", icon: "pot" },
+  { status: "OUT_FOR_DELIVERY", label: "On the way", icon: "rider" },
+  { status: "DELIVERED", label: "Delivered. Enjoy!", icon: "home" },
+];
 
-function headline(order: OrderView, minutes: number): string {
-  if (order.status === "CANCELLED") return "Order cancelled";
-  if (order.status === "DELIVERED") return "Delivered. Enjoy!";
-  return `Arriving in ${minutes} min`;
-}
-
+// The order as a route: five stops, with the current one lit and pulsing, and the line filling behind it.
 export function OrderTracker({ order, minutes, onChange }: { order: OrderView; minutes: number | null; onChange: (order: OrderView) => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const reached = STAGES.findIndex((s) => s.status === order.status);
+  const cancelled = order.status === "CANCELLED";
+  const done = order.status === "DELIVERED";
+  const left = minutes ?? order.minutes_remaining;
 
   async function cancel() {
     setBusy(true);
@@ -37,30 +35,48 @@ export function OrderTracker({ order, minutes, onChange }: { order: OrderView; m
   }
 
   return (
-    <section aria-label={`Order from ${order.restaurant.name}`} className="rounded-xl border border-line bg-card p-4">
-      <p role="status" className="text-lg font-semibold tabular-nums">{headline(order, minutes ?? order.minutes_remaining)}</p>
-      <p className="text-soft">
-        {order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")} from {order.restaurant.name}, {rupees(order.total)}
-      </p>
-      {order.status !== "CANCELLED" && (
-        <ol className="mt-3 grid gap-1">
-          {STAGES.map(({ status, label }, i) => (
-            <li key={status} aria-current={i === reached ? "step" : undefined}
-              className={`flex items-center gap-2 ${i > reached ? "text-soft" : ""} ${i === reached ? "font-semibold text-leaf" : ""}`}>
-              <span className="grid size-5 place-items-center">
-                {i <= reached ? <Icon name="check" className="size-4.5" /> : <span className="size-1.5 rounded-full bg-line" />}
-              </span>
-              {label}
+    <section aria-label={`Order from ${order.restaurant.name}`} className="card animate-rise overflow-hidden">
+      <div className="flex items-center gap-3 p-4">
+        <div className="min-w-0 flex-1">
+          <p role="status" className="font-semibold">{cancelled ? "Order cancelled" : STAGES[reached]?.label}</p>
+          <p className="truncate text-sm text-soft">{order.restaurant.name}</p>
+        </div>
+        {!cancelled && !done && (
+          <p className="shrink-0 rounded-2xl bg-veg px-3 py-1.5 text-center leading-none text-white">
+            <span className="block text-xl font-bold tabular-nums">{left}</span>
+            <span className="text-[0.6875rem] font-medium">min</span>
+          </p>
+        )}
+        {done && <span className="grid size-10 place-items-center rounded-full bg-veg text-white animate-pop"><Icon name="check" /></span>}
+      </div>
+
+      {!cancelled && (
+        <ol className="relative mx-4 mb-4 flex justify-between">
+          <span className="absolute top-1/2 right-4 left-4 h-1 -translate-y-1/2 rounded-full bg-line" />
+          <span className="absolute top-1/2 left-4 h-1 -translate-y-1/2 rounded-full bg-veg transition-[width] duration-700 ease-out"
+            style={{ width: `calc((100% - 2rem) * ${Math.max(0, reached) / (STAGES.length - 1)})` }} />
+          {STAGES.map(({ status, label, icon }, i) => (
+            <li key={status} aria-current={i === reached ? "step" : undefined} aria-label={label}
+              className={`relative grid size-9 place-items-center rounded-full transition-colors duration-300 ${
+                i < reached ? "bg-veg text-white" : i === reached ? "bg-veg text-white shadow-lift" : "border border-line bg-card text-soft"
+              }`}>
+              {i === reached && !done && <span className="absolute inset-0 rounded-full bg-veg animate-ring" />}
+              <Icon name={i < reached ? "check" : icon} className="relative size-4.5" />
             </li>
           ))}
         </ol>
       )}
-      {order.cancellable && (
-        <button type="button" onClick={cancel} disabled={busy} className="btn btn-quiet mt-3 text-sm">
-          {busy ? "Cancelling" : "Cancel order"}
-        </button>
-      )}
-      {problem && <p role="alert" className="mt-2 text-chilli">{problem}</p>}
+
+      <div className="flex items-center gap-3 border-t border-dashed border-line bg-panel/50 px-4 py-2.5 text-sm">
+        <p className="min-w-0 flex-1 truncate text-soft">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
+        <p className="shrink-0 font-semibold tabular-nums">{rupees(order.total)}</p>
+        {order.cancellable && (
+          <button type="button" onClick={cancel} disabled={busy} className="press min-h-9 shrink-0 rounded-full border border-line bg-card px-3 font-semibold text-chilli enabled:hover:border-chilli disabled:opacity-50">
+            {busy ? "Cancelling" : "Cancel"}
+          </button>
+        )}
+      </div>
+      {problem && <p role="alert" className="px-4 pb-3 text-sm text-chilli">{problem}</p>}
     </section>
   );
 }

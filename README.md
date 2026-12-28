@@ -21,7 +21,8 @@ The safety rules are enforced in code, not in the prompt: dishes that break your
 | Genie: streaming chat with a visible tool trace, live cart, clarifying questions, multi-turn edits | `src/agent`, `/api/chat`, `src/app/_ui` |
 | "The usual", from past orders | `usuals()` in `src/services/profile.ts` |
 | Live order tracking over Server-Sent Events | `/api/orders/<id>/stream` |
-| Voice in and out, Hindi and Hinglish, ideas from the time of day and the weather | `useVoice.ts`, `src/services/suggestions.ts` |
+| Dictation that fills the message box for editing, a hands-free voice chat (you speak, Genie answers aloud), Hindi and Hinglish, ideas from the time of day and the weather | `useVoice.ts`, `VoiceMode.tsx`, `src/services/suggestions.ts` |
+| Dish cards with an add button in Genie's answers, a bill-style order summary, an order tracker drawn as a route | `src/app/_ui/Message.tsx`, `OrderTracker.tsx` |
 | Evals over the 40 official intents and 8 extra ones | `evals/` |
 
 ## Try the MCP server
