@@ -1,41 +1,29 @@
 @import "tailwindcss";
 
-/* Banana-leaf green on a faintly green paper; chilli for errors, turmeric for warnings. */
+/* A warm kitchen-white ground with white cards. Tandoori orange is only ever something you can press.
+   Green and red keep their food meanings: the veg and non-veg marks, and the rating pill. */
 :root {
-  color-scheme: light dark;
-  --paper: oklch(0.985 0.005 150);
-  --panel: oklch(0.96 0.011 150);
+  color-scheme: light;
+  --paper: oklch(0.975 0.012 70);
+  --panel: oklch(0.955 0.017 70);
   --card: oklch(1 0 0);
-  --ink: oklch(0.24 0.025 160);
-  --soft: oklch(0.45 0.025 160);
-  --line: oklch(0.87 0.015 150);
-  --leaf: oklch(0.43 0.105 155);
-  --leaf-strong: oklch(0.36 0.09 155);
-  --leaf-tint: oklch(0.92 0.045 150);
-  --on-leaf: oklch(0.99 0.01 150);
-  --turmeric-tint: oklch(0.94 0.07 90);
-  --turmeric: oklch(0.4 0.08 75);
-  --chilli: oklch(0.49 0.17 28);
-  --chilli-tint: oklch(0.94 0.035 28);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: oklch(0.19 0.014 160);
-    --panel: oklch(0.225 0.017 160);
-    --card: oklch(0.26 0.018 160);
-    --ink: oklch(0.94 0.012 150);
-    --soft: oklch(0.75 0.02 155);
-    --line: oklch(0.36 0.02 160);
-    --leaf: oklch(0.79 0.13 152);
-    --leaf-strong: oklch(0.86 0.12 152);
-    --leaf-tint: oklch(0.33 0.05 155);
-    --on-leaf: oklch(0.2 0.04 155);
-    --turmeric-tint: oklch(0.34 0.05 85);
-    --turmeric: oklch(0.88 0.09 90);
-    --chilli: oklch(0.77 0.13 28);
-    --chilli-tint: oklch(0.31 0.06 28);
-  }
+  --ink: oklch(0.25 0.03 45);
+  --soft: oklch(0.5 0.03 50);
+  --line: oklch(0.9 0.016 70);
+  --fire: oklch(0.58 0.2 38);
+  --fire-strong: oklch(0.51 0.19 36);
+  --fire-tint: oklch(0.95 0.04 52);
+  --on-fire: oklch(1 0 0);
+  --veg: oklch(0.5 0.15 148);
+  --veg-tint: oklch(0.95 0.045 148);
+  --turmeric-tint: oklch(0.95 0.065 90);
+  --turmeric: oklch(0.43 0.09 72);
+  --chilli: oklch(0.5 0.19 27);
+  --chilli-tint: oklch(0.95 0.03 27);
+  --lift: 0 1px 2px oklch(0.4 0.05 50 / 0.06), 0 6px 18px -8px oklch(0.4 0.06 50 / 0.18);
+  --lift-high: 0 2px 4px oklch(0.4 0.05 50 / 0.06), 0 18px 40px -14px oklch(0.4 0.07 45 / 0.28);
+  --spring: cubic-bezier(0.2, 0.9, 0.25, 1.25);
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @theme inline {
@@ -45,45 +33,101 @@
   --color-ink: var(--ink);
   --color-soft: var(--soft);
   --color-line: var(--line);
-  --color-leaf: var(--leaf);
-  --color-leaf-strong: var(--leaf-strong);
-  --color-leaf-tint: var(--leaf-tint);
-  --color-on-leaf: var(--on-leaf);
+  --color-fire: var(--fire);
+  --color-fire-strong: var(--fire-strong);
+  --color-fire-tint: var(--fire-tint);
+  --color-on-fire: var(--on-fire);
+  --color-veg: var(--veg);
+  --color-veg-tint: var(--veg-tint);
   --color-turmeric: var(--turmeric);
   --color-turmeric-tint: var(--turmeric-tint);
   --color-chilli: var(--chilli);
   --color-chilli-tint: var(--chilli-tint);
-  --font-sans: var(--font-hind);
+  --font-sans: var(--font-poppins);
+  --shadow-lift: var(--lift);
+  --shadow-lift-high: var(--lift-high);
+  --animate-rise: rise 0.28s var(--out) both;
+  --animate-pop: pop 0.3s var(--spring) both;
+  --animate-ring: ring 1.6s var(--out) infinite;
+  --animate-bounce-dot: bounce-dot 1s ease-in-out infinite;
+  --animate-bar: bar 0.9s ease-in-out infinite;
+  --animate-breathe: breathe 2.4s ease-in-out infinite;
 }
+
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.6); } }
+@keyframes ring { from { transform: scale(1); opacity: 0.55; } to { transform: scale(2.4); opacity: 0; } }
+@keyframes bounce-dot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.45; } 30% { transform: translateY(-4px); opacity: 1; } }
+@keyframes bar { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+@keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 
 body {
   background: var(--paper);
   color: var(--ink);
-  accent-color: var(--leaf);
-  caret-color: var(--leaf);
+  accent-color: var(--fire);
+  caret-color: var(--fire);
+  font-feature-settings: "tnum" 0;
 }
 
-::selection {
-  background: var(--leaf-tint);
-  color: var(--ink);
-}
+::selection { background: var(--fire-tint); color: var(--ink); }
 
 @layer base {
-  button:not(:disabled), summary, [role="button"] { cursor: pointer; }
-  :focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+  button:not(:disabled), summary, [role="button"], label:has(input[type="checkbox"]) { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--fire); outline-offset: 2px; }
+  * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 }
 
 @layer components {
+  /* Every button shrinks a little under the finger and springs back. */
+  .press, .btn, .icon-btn { transition: transform 0.18s var(--spring), background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s; }
+  :is(.press, .btn, .icon-btn):is(:enabled, a, summary, label):active { transform: scale(0.93); transition-duration: 0.06s; }
+
   .btn {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-55;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-semibold disabled:cursor-not-allowed disabled:opacity-50;
   }
-  .btn-main { @apply bg-leaf text-on-leaf enabled:hover:bg-leaf-strong; }
-  .btn-quiet { @apply border border-line bg-card text-ink enabled:hover:border-leaf enabled:hover:bg-leaf-tint; }
-  .field { @apply min-h-11 w-full rounded-lg border border-line bg-card px-3 text-ink placeholder:text-soft aria-invalid:border-chilli; }
-  .label { @apply mb-1 block text-sm font-semibold; }
-  .link { @apply font-semibold text-leaf underline underline-offset-4 hover:text-leaf-strong; }
+  .btn-main { @apply bg-fire text-on-fire shadow-lift enabled:hover:bg-fire-strong; }
+  .btn-quiet { @apply border border-line bg-card text-ink enabled:hover:border-fire enabled:hover:text-fire-strong; }
+
+  /* A round button that holds only an icon. Its name is in aria-label, shown as a tip on hover. */
+  .icon-btn {
+    @apply relative grid size-11 shrink-0 place-items-center rounded-full text-soft enabled:hover:bg-fire-tint enabled:hover:text-fire-strong disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  a.icon-btn:hover { background: var(--fire-tint); color: var(--fire-strong); }
+  .icon-btn-main { @apply bg-fire text-on-fire shadow-lift enabled:hover:bg-fire-strong enabled:hover:text-on-fire; }
+
+  .tip::after {
+    content: attr(aria-label);
+    @apply pointer-events-none absolute top-full z-30 mt-1.5 rounded-md bg-ink px-2 py-1 text-xs font-medium whitespace-nowrap text-paper opacity-0;
+    left: 50%;
+    translate: -50% -3px;
+    transition: opacity 0.12s, translate 0.12s;
+  }
+  .tip:hover::after, .tip:focus-visible::after { opacity: 1; translate: -50% 0; transition-delay: 0.35s; }
+  /* Tips of buttons at a screen edge grow inwards, so they never widen the page. */
+  .tip-end::after { left: auto; right: 0; translate: 0 -3px; }
+  .tip-end:hover::after, .tip-end:focus-visible::after { translate: 0 0; }
+  .tip-start::after { left: 0; translate: 0 -3px; }
+  .tip-start:hover::after, .tip-start:focus-visible::after { translate: 0 0; }
+  .tip-up::after { top: auto; bottom: 100%; margin: 0 0 0.375rem; }
+
+  .field { @apply min-h-11 w-full rounded-xl border border-line bg-card px-3.5 text-ink placeholder:text-soft aria-invalid:border-chilli; transition: border-color 0.15s, box-shadow 0.15s; }
+  .field:focus-visible { outline: none; border-color: var(--fire); box-shadow: 0 0 0 3px var(--fire-tint); }
+  .label { @apply mb-1.5 block text-sm font-semibold; }
+  .link { @apply font-semibold text-fire-strong underline underline-offset-4 hover:text-fire; }
+  .card { @apply rounded-2xl bg-card shadow-lift; }
+
+  /* The dot that says something changed. */
+  .dot { @apply absolute size-2.5 rounded-full bg-fire ring-2 ring-card; }
+  .dot::before { content: ""; @apply absolute inset-0 rounded-full bg-fire animate-ring; }
+  .badge { @apply absolute grid h-4.5 min-w-4.5 place-items-center rounded-full bg-fire px-1 text-[0.6875rem] leading-none font-bold text-on-fire ring-2 ring-card animate-pop; }
+
+  /* A cuisine drawing on its own soft colour; the component sets --hue. */
+  .tile { background: oklch(0.94 0.05 var(--hue)); color: oklch(0.42 0.11 var(--hue)); }
+
+  .no-bar { scrollbar-width: none; }
+  .no-bar::-webkit-scrollbar { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
