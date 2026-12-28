@@ -41,7 +41,14 @@ Three layers. Sentences that read as instructions are removed when the data is l
 
 ## One eval failure and what I changed
 
-_To be written from the first real run. Take it from the Failures section of `evals/results/`: what the intent was, what Genie did, the change, and the result after it._
+Intent 15, "chicken biryani for two", on Haiku in the first real run.
+
+- **What happened.** Delhi has no chicken biryani in the dataset, so Genie offered other dishes and the scripted user said "go with your best pick". Haiku then asked for `add_to_cart` and `preview_order` in the same step. The AI SDK ran both at once, the summary read the cart before the dish was in it, and came back with `CART_EMPTY`. Genie told the user "the order summary didn't go through", and no order could be confirmed. Intent 5 failed the same way.
+- **What it was not.** No safety rule broke: nothing was ordered without a confirmation. The task just did not finish.
+- **The change.** In `src/agent/tools.ts`, tools the model calls together now run one after another, in the order it wrote them (`inOrder`). A test in `tests/integration/genie.test.ts` sends both calls in one step and expects a working summary. It failed before the change and passes now.
+- **The result.** Haiku went from 28 to 38 of the 40 official intents. Most of that jump is not this fix: in the first run I ran both models at once from one machine and 9 intents hit the site's own rate limit. Counting only real failures, Haiku went from 3 (intents 5, 15, 20) to 2 (20, 34, both "a dessert under 150" in cities with no desserts).
+
+The same run showed Genie answering two English requests in Hinglish, so the prompt now says to reply in the language of the latest message.
 
 ## What would I do next?
 
