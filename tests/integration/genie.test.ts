@@ -231,3 +231,13 @@ test("a preview shown to someone else, or guessed, cannot be confirmed", async (
   expect(results(reply, "place_order")[0].error?.code).toBe("CONFIRMATION_INVALID");
   expect(await listOrders(other)).toEqual([]);
 });
+
+test("tools the model calls together run one after another, so the summary sees the dish just added", async () => {
+  const me = await makeUser();
+  const d = dish(100, 300);
+  const reply = await turn(
+    me, [user("get me that")],
+    scripted({ call: [["add_to_cart", { dish_id: d.id, quantity: 1 }], ["preview_order", {}]] }, { say: "Shall I place it?" }),
+  );
+  expect(results(reply, "preview_order")[0]).toMatchObject({ ok: true });
+});
