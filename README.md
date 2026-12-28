@@ -118,6 +118,6 @@ Vercel (Mumbai) with Supabase Postgres (Mumbai). Set `DATABASE_URL` (the transac
 ## Known limits
 
 - Order tracking is simulated: at `SIM_SPEED=30`, one minute of delivery takes two real seconds.
-- Voice uses the browser's own speech engine, so it works in Chrome, Edge and Safari and depends on the voices installed.
+- Voice uses the browser's own speech engine, so it works in Chrome, Edge and Safari and depends on the voices installed. Dictation keeps listening through pauses on a computer and stops at a pause on Android. In the voice chat, a browser that only listens after a tap shows "Tap to talk" between turns.
 - A chat is kept in the browser tab, not on the server. Carts, orders and usuals are on the server.
 - An allergen named in unusual words that match neither the known names nor a dish name cannot be filtered, for example "milk products".
