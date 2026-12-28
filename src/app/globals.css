@@ -22,7 +22,6 @@
   --chilli-tint: oklch(0.95 0.03 27);
   --lift: 0 1px 2px oklch(0.4 0.05 50 / 0.06), 0 6px 18px -8px oklch(0.4 0.06 50 / 0.18);
   --lift-high: 0 2px 4px oklch(0.4 0.05 50 / 0.06), 0 18px 40px -14px oklch(0.4 0.07 45 / 0.28);
-  --spring: cubic-bezier(0.2, 0.9, 0.25, 1.25);
   --out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -47,9 +46,9 @@
   --shadow-lift: var(--lift);
   --shadow-lift-high: var(--lift-high);
   --animate-rise: rise 0.28s var(--out) both;
-  --animate-pop: pop 0.3s var(--spring) both;
+  --animate-pop: pop 0.28s var(--out) both;
   --animate-ring: ring 1.6s var(--out) infinite;
-  --animate-bounce-dot: bounce-dot 1s ease-in-out infinite;
+  --animate-typing: typing 1s ease-in-out infinite;
   --animate-bar: bar 0.9s ease-in-out infinite;
   --animate-breathe: breathe 2.4s ease-in-out infinite;
 }
@@ -57,7 +56,7 @@
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes pop { from { opacity: 0; transform: scale(0.6); } }
 @keyframes ring { from { transform: scale(1); opacity: 0.55; } to { transform: scale(2.4); opacity: 0; } }
-@keyframes bounce-dot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.45; } 30% { transform: translateY(-4px); opacity: 1; } }
+@keyframes typing { 0%, 60%, 100% { transform: translateY(0); opacity: 0.45; } 30% { transform: translateY(-4px); opacity: 1; } }
 @keyframes bar { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
 @keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 
@@ -66,7 +65,6 @@ body {
   color: var(--ink);
   accent-color: var(--fire);
   caret-color: var(--fire);
-  font-feature-settings: "tnum" 0;
 }
 
 ::selection { background: var(--fire-tint); color: var(--ink); }
@@ -78,8 +76,8 @@ body {
 }
 
 @layer components {
-  /* Every button shrinks a little under the finger and springs back. */
-  .press, .btn, .icon-btn { transition: transform 0.18s var(--spring), background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s; }
+  /* Every button shrinks a little under the finger and eases back. */
+  .press, .btn, .icon-btn { transition: transform 0.22s var(--out), background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s; }
   :is(.press, .btn, .icon-btn):is(:enabled, a, summary, label):active { transform: scale(0.93); transition-duration: 0.06s; }
 
   .btn {
@@ -113,7 +111,7 @@ body {
   .field { @apply min-h-11 w-full rounded-xl border border-line bg-card px-3.5 text-ink placeholder:text-soft aria-invalid:border-chilli; transition: border-color 0.15s, box-shadow 0.15s; }
   .field:focus-visible { outline: none; border-color: var(--fire); box-shadow: 0 0 0 3px var(--fire-tint); }
   .label { @apply mb-1.5 block text-sm font-semibold; }
-  .link { @apply font-semibold text-fire-strong underline underline-offset-4 hover:text-fire; }
+  .link { @apply font-semibold text-fire-strong underline underline-offset-4 hover:text-ink; }
   .card { @apply rounded-2xl bg-card shadow-lift; }
 
   /* The dot that says something changed. */

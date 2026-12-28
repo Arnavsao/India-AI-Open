@@ -54,7 +54,8 @@ export function useVoice() {
     recognition.current = engine;
     engine.lang = options.language;
     engine.interimResults = true;
-    engine.continuous = options.keepGoing ?? false;
+    // Chrome on Android repeats earlier words in every result when it keeps going, so there it stops at a pause.
+    engine.continuous = (options.keepGoing ?? false) && !/Android/i.test(navigator.userAgent);
     let heard = "";
     engine.onresult = ({ results }) => {
       heard = Array.from(results).map((r) => r[0].transcript).join("").trim();

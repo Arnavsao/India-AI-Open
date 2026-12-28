@@ -26,6 +26,18 @@ Cards have 16px corners and the soft `--lift` shadow. Buttons and chips are full
 
 ## Motion
 
-- Every button shrinks to 93% while pressed and springs back (`.press`, built into `.btn` and `.icon-btn`).
-- New messages rise in (`animate-rise`); counts pop (`animate-pop`); live things pulse a ring (`animate-ring`).
+- Every button shrinks to 93% while pressed and eases back with no overshoot (`.press`, built into `.btn` and `.icon-btn`).
+- New messages rise in (`animate-rise`); counts pop (`animate-pop`); live things pulse a ring (`animate-ring`); three dots mean Genie is working (`animate-typing`).
 - All of it stops under `prefers-reduced-motion`.
+
+## Dots and badges
+
+- A pulsing dot on the way back to the home page, when a cart or an order is waiting there.
+- A count badge on the phone cart bar and on a dish card that is already in the cart.
+- A pulsing ring on the current stop of the order tracker and on the microphone while it listens.
+- The browser tab title shows the minutes left while an order is on its way.
+
+## Voice
+
+- The microphone in the message box is dictation: words appear in the box as they are recognised and are never sent by themselves.
+- The wave button opens the voice chat, a real `<dialog>`: one circle that shows whose turn it is, the words heard, Genie's answer, and what saying "yes" would do.

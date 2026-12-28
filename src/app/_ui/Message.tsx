@@ -10,6 +10,7 @@ import { api, messageOf, rupees } from "./api";
 import { Warning } from "./CartPanel";
 import { CuisineTile, Icon, Star, VegMark } from "./icons";
 import { OrderTracker } from "./OrderTracker";
+import { richLines } from "./richText";
 import { warningTexts } from "./warnings";
 
 // Each tool in words: when it is done, and while it runs.
@@ -221,6 +222,29 @@ function PreviewCard({ preview, active, onConfirm }: { preview: OrderPreview; ac
   );
 }
 
+// Genie's words, with the **bold** and "- " lists a model sometimes writes shown as such.
+function RichText({ text }: { text: string }) {
+  return richLines(text).map(({ bullet, pieces }, i) => {
+    const words = pieces.map((piece, n) => (piece.bold ? <strong key={n} className="font-semibold">{piece.text}</strong> : piece.text));
+    if (!bullet) return <p key={i} className="min-h-3">{words}</p>;
+    return (
+      <p key={i} className="flex gap-2.5">
+        <span aria-hidden="true" className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-fire" />
+        <span>{words}</span>
+      </p>
+    );
+  });
+}
+
+// Three dots: Genie is working and has not said anything yet.
+export function Typing() {
+  return (
+    <span role="status" aria-label="Genie is looking" className="flex w-fit gap-1 rounded-3xl rounded-tl-lg bg-card px-4 py-3.5 shadow-lift">
+      {[0, 1, 2].map((i) => <span key={i} className="size-2 rounded-full bg-fire animate-typing" style={{ animationDelay: `${i * 0.15}s` }} />)}
+    </span>
+  );
+}
+
 export function Message({ message, last, busy, cart, liveOrder, minutes, onSend, onConfirm, onOrder, onCart }: {
   message: GenieMessage;
   last: boolean;
@@ -251,11 +275,14 @@ export function Message({ message, last, busy, cart, liveOrder, minutes, onSend,
   const reconfirmId = placed?.error?.code === "RECONFIRMATION_REQUIRED" ? (placePart!.input as { confirmation_id: string }).confirmation_id : null;
   const dishes = previewData || order ? [] : dishesFound(tools);
   const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("").trim();
+  // The reply has started but has nothing to show yet.
+  const waiting = last && busy && tools.length === 0 && !text;
 
   return (
     <article className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5">
       <span className="grid size-8 place-items-center rounded-full bg-fire-tint text-fire-strong"><Icon name="spark" className="size-4.5" /></span>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
+        {waiting && <Typing />}
         {tools.length > 0 && <Trace tools={tools} />}
         {dishes.length > 0 && (
           <ul aria-label="Dishes found" className="no-bar -mx-1 flex snap-x gap-3 overflow-x-auto px-1 pt-1 pb-3">
@@ -266,7 +293,7 @@ export function Message({ message, last, busy, cart, liveOrder, minutes, onSend,
           </ul>
         )}
         {previewData && !order && <PreviewCard preview={previewData} active={active} onConfirm={onConfirm} />}
-        {text && <p className="w-fit max-w-[62ch] rounded-3xl rounded-tl-lg bg-card px-4 py-2.5 whitespace-pre-wrap break-words shadow-lift">{text}</p>}
+        {text && <div className="w-fit max-w-[62ch] rounded-3xl rounded-tl-lg bg-card px-4 py-2.5 break-words shadow-lift"><RichText text={text} /></div>}
         {question && (
           <div className="grid gap-2">
             <p className="w-fit max-w-[62ch] rounded-3xl rounded-tl-lg bg-card px-4 py-2.5 shadow-lift">{question.question}</p>
