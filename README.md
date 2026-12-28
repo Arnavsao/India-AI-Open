@@ -6,8 +6,8 @@ Genie is the built-in chat agent, running on Claude through the Vercel AI SDK. I
 
 The safety rules are enforced in code, not in the prompt: dishes that break your allergies or diet cannot enter the cart, every order needs a one-time confirmation id tied to the exact cart, and orders above ₹2,000 or above your budget need a second yes.
 
-- **App:** https://india-ai-open-two.vercel.app
-- **MCP server:** `https://india-ai-open-two.vercel.app/mcp` (Streamable HTTP, bearer token)
+- **App:** https://arnavsao-india-ai-open-submission.vercel.app
+- **MCP server:** `https://arnavsao-india-ai-open-submission.vercel.app/mcp` (Streamable HTTP, bearer token)
 - **How it is built:** [ARCHITECTURE.md](ARCHITECTURE.md)
 - **Why it is built this way:** [WALKTHROUGH.md](WALKTHROUGH.md)
 
