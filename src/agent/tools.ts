@@ -114,15 +114,24 @@ export async function genieTools(
 ): Promise<ToolSet> {
   const tools: ToolSet = {};
   const { tools: listed } = await client.listTools();
+  // The model may ask for several tools in one step. They run one after another, in the order it wrote them,
+  // so "add this dish" and "show the summary" sent together still see each other's result.
+  let previous: Promise<unknown> = Promise.resolve();
+  const inOrder = <T>(run: () => Promise<T>): Promise<T> => {
+    const mine = previous.then(run, run);
+    previous = mine.catch(() => undefined);
+    return mine;
+  };
   for (const { name, description, inputSchema } of listed) {
     tools[name] = tool({
       description,
       inputSchema: jsonSchema<Record<string, unknown>>(inputSchema as JSONSchema7),
-      execute: async (input): Promise<ToolOutput> => {
-        const output = checkGates(gates, name, input) ?? (await callMcp(client, name, input));
-        await options.onResult?.(name, output);
-        return output;
-      },
+      execute: (input): Promise<ToolOutput> =>
+        inOrder(async () => {
+          const output = checkGates(gates, name, input) ?? (await callMcp(client, name, input));
+          await options.onResult?.(name, output);
+          return output;
+        }),
       toModelOutput: ({ output }) => ({ type: "json", value: JSON.parse(JSON.stringify(forModel(name, output as ToolOutput))) }),
     });
   }
