@@ -171,6 +171,7 @@ async function answerWithModel(writer: Writer, input: TurnInput, startedAt: Date
   const [ctx, client] = await Promise.all([loadContext(profile, startedAt), connectTools(profile)]);
   try {
     const previous = messages.at(-2);
+    const latest = textOf(messages.findLast((m) => m.role === "user") ?? messages.at(-1)!);
     const gates: TurnGates = { pending: ctx.pending, asked: false, cartChanged: false };
     const tools = await genieTools(client, gates, {
       mayAsk: !toolResult(previous, "ask_user")?.output.ok,
@@ -181,7 +182,7 @@ async function answerWithModel(writer: Writer, input: TurnInput, startedAt: Date
       model,
       instructions: { role: "system", content: SYSTEM_PROMPT, providerOptions: CACHE_HERE },
       // The context goes last, as a system message: after the cached part, and with more authority than chat text.
-      messages: [...historyForModel(messages), { role: "system", content: contextText(profile, ctx, dishesShown(messages), startedAt) }],
+      messages: [...historyForModel(messages), { role: "system", content: contextText(profile, ctx, dishesShown(messages), startedAt, latest) }],
       allowSystemInMessages: true,
       tools,
       stopWhen: [isStepCount(MAX_STEPS), () => gates.asked],
