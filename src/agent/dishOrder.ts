@@ -3,6 +3,9 @@ interface Named {
   restaurant: { name: string };
 }
 
+// How many dishes of a search the app shows as cards.
+export const MAX_SHOWN = 12;
+
 // Puts the dishes Genie names in its reply first, in the order it names them, so the cards match the words.
 // The search lists dishes restaurant by restaurant, and Genie usually recommends one from each.
 export function namedFirst<T extends Named>(found: T[], reply: string): T[] {

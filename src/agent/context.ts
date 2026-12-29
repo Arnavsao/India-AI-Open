@@ -5,6 +5,7 @@ import { getCart } from "@/services/cart";
 import type { OrderView } from "@/services/orders";
 import { listOrders, pendingConfirmation } from "@/services/orders";
 import { usuals } from "@/services/profile";
+import { MAX_SHOWN, namedFirst } from "./dishOrder";
 import { languageOf } from "./language";
 import type { GenieMessage, ToolOutput } from "./types";
 
@@ -51,15 +52,20 @@ function pendingLine(pending: Pending | null): string {
   return `Waiting for confirmation: ${pending.confirmation_id}, ₹${pending.total} (${how}).`;
 }
 
-// The dishes the user has recently been shown, so "the second one" can be resolved. Only ids are taken from the
-// browser's copy of the chat; names and prices come from the catalogue.
+// The dishes the user has recently been shown, in the order of the cards, so "the second one" can be resolved.
+// Only ids and the reply's words are taken from the browser's copy of the chat; names and prices come from the
+// catalogue.
 export function dishesShown(messages: GenieMessage[]): string[] {
   for (const message of messages.toReversed()) {
     for (const part of message.parts.toReversed()) {
       if (part.type !== "tool-search_restaurants" || !("output" in part)) continue;
       const data = (part.output as ToolOutput | undefined)?.data as { restaurants?: { matching_dishes?: { id?: unknown }[] }[] } | undefined;
-      const ids = (data?.restaurants ?? []).flatMap((r) => r.matching_dishes ?? []).map((d) => String(d.id));
-      if (ids.length > 0) return ids.filter((id) => getDish(id)).slice(0, 15);
+      const ids = (data?.restaurants ?? []).flatMap((r) => r.matching_dishes ?? []).map((d) => String(d.id)).filter((id) => getDish(id));
+      if (ids.length === 0) continue;
+      // The app shows the dishes this reply named first, so "the second one" has to count in that order too.
+      const reply = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
+      const shown = ids.map((id) => ({ id, dish: getDish(id)!, restaurant: getRestaurant(getDish(id)!.restaurant_id)! }));
+      return namedFirst(shown, reply).slice(0, MAX_SHOWN).map((s) => s.id);
     }
   }
   return [];

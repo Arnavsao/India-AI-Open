@@ -213,6 +213,28 @@ test("the context tells the model the cart, the pending order and the profile", 
   for (const fact of [`${d.id} ${d.name} x1`, id, "Diet veg", "peanut"]) expect(last.content).toContain(fact);
 });
 
+test("the context lists the shown dishes in the order of the cards, and names the language to answer in", async () => {
+  const me = await makeUser({ diet: "veg", allergens: [] });
+  const ask = user("something spicy");
+  const searched = await turn(me, [ask], scripted({ call: [["search_restaurants", { veg_only: true, limit: 5 }]] }, { say: "Here you go." }));
+  const found = (results(searched, "search_restaurants")[0].data as { restaurants: { name: string; matching_dishes: { id: string; name: string }[] }[] }).restaurants;
+  const lastPlace = found.at(-1)!;
+  const named = lastPlace.matching_dishes[0];
+  expect(found.length).toBeGreaterThan(1);
+  // The reply named a dish of the last restaurant, so the app shows that card first.
+  const reply: GenieMessage = { ...searched, parts: searched.parts.map((p) => (p.type === "text" ? { ...p, text: `Try ${named.name} at ${lastPlace.name}.` } : p)) };
+
+  const model = scripted({ say: "ok" });
+  await turn(me, [ask, reply, user("pehla wala de do")], model);
+  const context = model.doStreamCalls[0].prompt.at(-1)!.content as string;
+  expect(context).toContain(`Dishes from your last search, in order: ${named.id} ${named.name}`);
+  expect(context).toContain("The user's latest message is in Hinglish. Reply in Hinglish");
+
+  const english = scripted({ say: "ok" });
+  await turn(me, [ask, reply, user("the first one please")], english);
+  expect(english.doStreamCalls[0].prompt.at(-1)!.content).toContain("The user's latest message is in English. Reply in English");
+});
+
 test("restaurant descriptions never reach the model", async () => {
   const me = await makeUser();
   const model = scripted({ call: [["search_restaurants", { limit: 20 }]] }, { say: "Found some." });
