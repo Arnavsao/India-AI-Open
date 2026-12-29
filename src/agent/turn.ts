@@ -129,7 +129,7 @@ async function withTools(writer: Writer, profile: Profile, gates: TurnGates, wor
 function confirmWithoutModel(writer: Writer, profile: Profile, click: ConfirmClick, fromButton: boolean): Promise<boolean> {
   // The click carries its own proof (an id only preview_order can issue), and place_order checks everything else.
   const pending: Pending = { confirmation_id: click.confirmation_id, total: 0, challenged: click.second };
-  return withTools(writer, profile, { pending, asked: false, cartChanged: false }, async (run) => {
+  return withTools(writer, profile, { pending, asked: false, cartChanged: false, limits: {}, said: "" }, async (run) => {
     const input = { confirmation_id: click.confirmation_id, ...(click.second && { second_confirmation: true }) };
     const placed = await run("place_order", input, (code) => fromButton || code === "RECONFIRMATION_REQUIRED");
     if (placed.ok) {
@@ -157,7 +157,7 @@ function confirmWithoutModel(writer: Writer, profile: Profile, click: ConfirmCli
 }
 
 function reviewWithoutModel(writer: Writer, profile: Profile): Promise<boolean> {
-  return withTools(writer, profile, { pending: null, asked: false, cartChanged: false }, async (run) => {
+  return withTools(writer, profile, { pending: null, asked: false, cartChanged: false, limits: {}, said: "" }, async (run) => {
     const preview = await run("preview_order", {});
     say(writer, preview.ok ? "Here is your order. Shall I place it?" : preview.error!.message);
     return true;
@@ -172,7 +172,7 @@ async function answerWithModel(writer: Writer, input: TurnInput, startedAt: Date
   try {
     const previous = messages.at(-2);
     const latest = textOf(messages.findLast((m) => m.role === "user") ?? messages.at(-1)!);
-    const gates: TurnGates = { pending: ctx.pending, asked: false, cartChanged: false };
+    const gates: TurnGates = { pending: ctx.pending, asked: false, cartChanged: false, limits: ctx.cart.constraints, said: latest };
     const tools = await genieTools(client, gates, {
       mayAsk: !toolResult(previous, "ask_user")?.output.ok,
       onResult: (name, output) => pushState(writer, profile, name, output),

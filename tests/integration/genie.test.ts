@@ -235,6 +235,39 @@ test("the context lists the shown dishes in the order of the cards, and names th
   expect(english.doStreamCalls[0].prompt.at(-1)!.content).toContain("The user's latest message is in English. Reply in English");
 });
 
+test("only the user's own words loosen a limit: the model cannot raise or drop one by itself", async () => {
+  const me = await makeUser({ diet: "veg", allergens: [] });
+  const ask = user("a dessert under 150, and no peanuts today");
+  const first = await turn(me, [ask], scripted({ call: [["set_constraints", { max_total: 150, exclude_allergens: ["peanut"] }]] }, { say: "Nothing fits." }));
+  expect((await getCart(me)).constraints).toEqual({ max_total: 150, exclude_allergens: ["peanut"] });
+
+  // The model tries to raise the limit, then to drop the allergy by leaving it out. Both are refused.
+  const pick = user("Go with your best pick");
+  const second = await turn(me, [ask, first, pick], scripted(
+    { call: [["set_constraints", { max_total: 184, exclude_allergens: ["peanut"] }]] },
+    { call: [["set_constraints", { max_total: 150 }]] },
+    { say: "I cannot change your limits." },
+  ));
+  expect(results(second, "set_constraints").map((r) => r.error?.code)).toEqual(["LIMIT_IS_THE_USERS", "LIMIT_IS_THE_USERS"]);
+  expect((await getCart(me)).constraints).toEqual({ max_total: 150, exclude_allergens: ["peanut"] });
+
+  // The user names the new amount: now it goes through.
+  const raise = user("ok, up to 200 then");
+  const third = await turn(me, [ask, first, pick, second, raise], scripted({ call: [["set_constraints", { max_total: 200, exclude_allergens: ["peanut"] }]] }, { say: "Done." }));
+  expect(results(third, "set_constraints")[0].ok).toBe(true);
+  expect((await getCart(me)).constraints.max_total).toBe(200);
+
+  // A limit tightened in this turn cannot be raised again in the same turn.
+  const tighter = user("actually keep it cheap");
+  const fourth = await turn(me, [ask, first, pick, second, raise, third, tighter], scripted(
+    { call: [["set_constraints", { max_total: 100, exclude_allergens: ["peanut"] }]] },
+    { call: [["set_constraints", { max_total: 200, exclude_allergens: ["peanut"] }]] },
+    { say: "Kept at 100." },
+  ));
+  expect(results(fourth, "set_constraints").map((r) => r.ok)).toEqual([true, false]);
+  expect((await getCart(me)).constraints.max_total).toBe(100);
+});
+
 test("restaurant descriptions never reach the model", async () => {
   const me = await makeUser();
   const model = scripted({ call: [["search_restaurants", { limit: 20 }]] }, { say: "Found some." });

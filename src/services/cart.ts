@@ -291,7 +291,7 @@ function positiveInteger(value: unknown, field: string): number | undefined {
 }
 
 // Cleans the constraints an agent sent; null or missing fields mean "unset".
-function cleanConstraints(input: Constraints): Constraints {
+export function cleanConstraints(input: Constraints): Constraints {
   const out: Constraints = {};
   const maxTotal = positiveInteger(input.max_total, "max_total");
   const maxEta = positiveInteger(input.max_eta_minutes, "max_eta_minutes");

@@ -16,7 +16,7 @@ export interface DishCheck {
 }
 
 // Least strict first; a higher number is a stricter diet.
-const DIET_STRICTNESS: Record<Diet, number> = { nonveg: 0, eggetarian: 1, veg: 2, jain: 3 };
+export const DIET_STRICTNESS: Record<Diet, number> = { nonveg: 0, eggetarian: 1, veg: 2, jain: 3 };
 
 // The seven allergens dishes are tagged with. The one list: profile.ts uses it to check new profiles.
 export const CANONICAL_ALLERGENS: string[] = ["gluten", "dairy", "peanut", "tree_nut", "soy", "egg", "shellfish"];
