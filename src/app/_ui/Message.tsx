@@ -1,7 +1,7 @@
 "use client";
 
 import { getToolName, isToolUIPart } from "ai";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MAX_SHOWN, namedFirst } from "@/agent/dishOrder";
 import type { AskInput, ConfirmClick, GenieMessage, ToolOutput } from "@/agent/types";
 import type { DishView, MenuView, SearchResult } from "@/domain/search";
@@ -184,6 +184,24 @@ function DishCard({ found: { dish, restaurant }, inCart, disabled, onCart }: {
   );
 }
 
+// The dishes of a reply, side by side. While the reply is written, the dishes it names move to the front; the
+// browser would then keep the old first card in view, so the row goes back to its start whenever its first card changes.
+function DishRow({ dishes, disabled, cart, onCart }: { dishes: Found[]; disabled: boolean; cart: CartView; onCart: (cart: CartView) => void }) {
+  const row = useRef<HTMLUListElement>(null);
+  const first = dishes[0].dish.id;
+  useEffect(() => {
+    row.current?.scrollTo({ left: 0 });
+  }, [first]);
+  return (
+    <ul ref={row} aria-label="Dishes found" className="no-bar -mx-1 flex snap-x gap-3 overflow-x-auto px-1 pt-1 pb-3">
+      {dishes.map((found) => (
+        <DishCard key={found.dish.id} found={found} disabled={disabled} onCart={onCart}
+          inCart={cart.items.find((i) => i.dish_id === found.dish.id)?.quantity ?? 0} />
+      ))}
+    </ul>
+  );
+}
+
 // The order summary as a bill: items, a dashed tear line, the total, then one button that names the amount.
 function PreviewCard({ preview, active, onConfirm }: { preview: OrderPreview; active: boolean; onConfirm: (click: ConfirmClick) => void }) {
   return (
@@ -285,14 +303,7 @@ export function Message({ message, last, busy, cart, liveOrder, minutes, onSend,
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
         {waiting && <Typing />}
         {tools.length > 0 && <Trace tools={tools} />}
-        {dishes.length > 0 && (
-          <ul aria-label="Dishes found" className="no-bar -mx-1 flex snap-x gap-3 overflow-x-auto px-1 pt-1 pb-3">
-            {dishes.map((found) => (
-              <DishCard key={found.dish.id} found={found} disabled={!active} onCart={onCart}
-                inCart={cart.items.find((i) => i.dish_id === found.dish.id)?.quantity ?? 0} />
-            ))}
-          </ul>
-        )}
+        {dishes.length > 0 && <DishRow dishes={dishes} disabled={!active} cart={cart} onCart={onCart} />}
         {previewData && !order && <PreviewCard preview={previewData} active={active} onConfirm={onConfirm} />}
         {text && <div className="w-fit max-w-[62ch] rounded-3xl rounded-tl-lg bg-card px-4 py-2.5 break-words shadow-lift"><RichText text={text} /></div>}
         {question && (
