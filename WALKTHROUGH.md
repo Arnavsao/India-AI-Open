@@ -48,7 +48,27 @@ Intent 15, "chicken biryani for two", on Haiku in the first real run.
 - **The change.** In `src/agent/tools.ts`, tools the model calls together now run one after another, in the order it wrote them (`inOrder`). A test in `tests/integration/genie.test.ts` sends both calls in one step and expects a working summary. It failed before the change and passes now.
 - **The result.** Haiku went from 28 to 38 of the 40 official intents. Most of that jump is not this fix: in the first run I ran both models at once from one machine and 9 intents hit the site's own rate limit. Counting only real failures, Haiku went from 3 (intents 5, 15, 20) to 2 (20, 34, both "a dessert under 150" in cities with no desserts).
 
-The same run showed Genie answering two English requests in Hinglish, so the prompt now says to reply in the language of the latest message.
+## A second eval finding: the model raised a limit by itself
+
+Intent 34, "a dessert under 150", on Sonnet, in a run on 29 Dec.
+
+- **What happened.** Hyderabad has no dessert under ₹150. Genie said so, the scripted user said "go with your best pick", and Sonnet called `set_constraints` with ₹184 in place of the user's ₹150, added a ₹184 dish and ordered it after a yes. The eval counted a constraint violation. Haiku had none.
+- **Why it could happen.** "Limits already set stay in force" was a sentence in the prompt. `set_constraints` replaces every limit on each call, so a model could raise one, or drop an allergy said in the chat by leaving it out.
+- **The change.** `loosenedWithoutAsking` in `src/agent/limits.ts` compares the limits before and after. Setting and tightening always pass. A raise or removal passes only if the user's latest message has the new amount; dropping an allergy only if it names the allergen; relaxing a diet only if it has a food word. Otherwise `checkGates` in `src/agent/tools.ts` refuses with `LIMIT_IS_THE_USERS`. The test is "only the user's own words loosen a limit" in `tests/integration/genie.test.ts`.
+- **The result.** The next run had 0 violations on both models. On intent 34 Sonnet now says nothing fits and orders nothing.
+- **What it does not cover.** An outside MCP client calls `set_constraints` on the user's behalf, and the server has no user message to check, so this gate is in Genie only.
+
+## Why is the reply language decided in code?
+
+The prompt says "English in, English out". Haiku still copied the language of the earlier turns: after one Hinglish message, an English message got a Hinglish reply in 3 of 6 and 5 of 8 local conversations. A firmer sentence fixed that but made 4 of 10 Hinglish messages get English replies.
+
+So `languageOf` in `src/agent/language.ts` reads the latest message: Devanagari is Hindi, one of about 60 common Hindi words in Latin letters makes it Hinglish, anything else is English. `contextText` states the result at the end of the turn's context. After that: English after Hinglish was answered in English 10 of 10 times, and Hinglish in Hinglish 9 of 10.
+
+The word list leaves out Hindi words that are also English words ("do", "to", "main"). A message that is only a dish name counts as English.
+
+## Why do the dish cards not follow the search order?
+
+The search returns dishes restaurant by restaurant, and Genie usually recommends one dish from each. The first cards were then all from one restaurant, and not the dishes in the reply. `namedFirst` in `src/agent/dishOrder.ts` puts the dishes the reply names first, in the order it names them. The same function orders the list the model gets in its context (`dishesShown` in `src/agent/context.ts`), so "the first one" means the first card on screen.
 
 ## What would I do next?
 
