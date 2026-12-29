@@ -1,10 +1,12 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { jsonSchema, tool, type JSONSchema7, type ToolSet } from "ai";
 import { z } from "zod";
-import type { Profile } from "@/domain/types";
+import type { Constraints, Profile } from "@/domain/types";
 import { createTwiggyServer } from "@/mcp/server";
 import type { MenuView, SearchResult } from "@/domain/search";
+import { cleanConstraints, type CartView } from "@/services/cart";
 import type { Pending } from "./context";
+import { loosenedWithoutAsking } from "./limits";
 import type { AskInput, ToolOutput } from "./types";
 
 // What the turn gates remember. One object per user message.
@@ -12,6 +14,8 @@ export interface TurnGates {
   pending: Pending | null; // the confirmation the user had already been shown when this message arrived
   asked: boolean; // ask_user was called
   cartChanged: boolean; // a tool that changes the cart was called
+  limits: Constraints; // the limits of this order as they stand now
+  said: string; // the user's latest message
 }
 
 const CART_CHANGES = ["add_to_cart", "update_cart_item", "clear_cart", "set_constraints"];
@@ -22,6 +26,16 @@ function refuse(code: string, message: string, hint?: string): ToolOutput {
 
 // Rules on top of the services' own, for this chat only. Returns a refusal, or null to let the call through.
 function checkGates(gates: TurnGates, name: string, input: Record<string, unknown>): ToolOutput | null {
+  if (name === "set_constraints") {
+    // The limits are the user's: Genie may tighten them, but only the user's own words loosen one.
+    let next: Constraints;
+    try { next = cleanConstraints(input as Constraints); } catch { return null; } // the service explains bad input
+    const kept = loosenedWithoutAsking(gates.limits, next, gates.said);
+    if (kept) {
+      return refuse("LIMIT_IS_THE_USERS", `The user set ${kept} for this order and has not said to change it.`,
+        "Send every limit again unchanged. Only the user can loosen one, by saying so, with the new amount if it is an amount.");
+    }
+  }
   if (CART_CHANGES.includes(name)) {
     // A question and a cart change in one turn would mean acting before the user has answered.
     if (gates.asked) return refuse("WAIT_FOR_ANSWER", "You just asked the user a question. Wait for the answer.");
@@ -129,6 +143,7 @@ export async function genieTools(
       execute: (input): Promise<ToolOutput> =>
         inOrder(async () => {
           const output = checkGates(gates, name, input) ?? (await callMcp(client, name, input));
+          if (name === "set_constraints" && output.ok) gates.limits = (output.data as CartView).constraints;
           await options.onResult?.(name, output);
           return output;
         }),
