@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { namedFirst } from "@/app/_ui/dishOrder";
+import { namedFirst } from "@/agent/dishOrder";
 
 const found = (dish: string, restaurant: string) => ({ dish: { name: dish }, restaurant: { name: restaurant } });
 const names = (list: { dish: { name: string }; restaurant: { name: string } }[]) => list.map((f) => `${f.dish.name} @ ${f.restaurant.name}`);

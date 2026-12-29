@@ -2,13 +2,13 @@
 
 import { getToolName, isToolUIPart } from "ai";
 import { useState } from "react";
+import { MAX_SHOWN, namedFirst } from "@/agent/dishOrder";
 import type { AskInput, ConfirmClick, GenieMessage, ToolOutput } from "@/agent/types";
 import type { DishView, MenuView, SearchResult } from "@/domain/search";
 import type { CartView } from "@/services/cart";
 import type { OrderPreview, OrderView } from "@/services/orders";
 import { api, messageOf, rupees } from "./api";
 import { Warning } from "./CartPanel";
-import { namedFirst } from "./dishOrder";
 import { CuisineTile, Icon, Star, VegMark } from "./icons";
 import { OrderTracker } from "./OrderTracker";
 import { richLines } from "./richText";
@@ -114,7 +114,6 @@ function Trace({ tools }: { tools: ToolPart[] }) {
 }
 
 type Found = { dish: DishView; restaurant: { id: string; name: string; cuisine: string; is_open: boolean } };
-const MAX_CARDS = 12;
 
 // The dishes of the latest search or menu, flattened for the cards. Dishes the profile blocks are left out.
 function dishesFound(tools: ToolPart[]): Found[] {
@@ -276,7 +275,7 @@ export function Message({ message, last, busy, cart, liveOrder, minutes, onSend,
   const order = placed?.ok ? (placed.data as OrderView) : null;
   const reconfirmId = placed?.error?.code === "RECONFIRMATION_REQUIRED" ? (placePart!.input as { confirmation_id: string }).confirmation_id : null;
   const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("").trim();
-  const dishes = previewData || order ? [] : namedFirst(dishesFound(tools), text).slice(0, MAX_CARDS);
+  const dishes = previewData || order ? [] : namedFirst(dishesFound(tools), text).slice(0, MAX_SHOWN);
   // The reply has started but has nothing to show yet.
   const waiting = last && busy && tools.length === 0 && !text;
 
