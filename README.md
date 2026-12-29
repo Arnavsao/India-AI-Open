@@ -21,8 +21,8 @@ The safety rules are enforced in code, not in the prompt: dishes that break your
 | Genie: streaming chat with a visible tool trace, live cart, clarifying questions, multi-turn edits | `src/agent`, `/api/chat`, `src/app/_ui` |
 | "The usual", from past orders | `usuals()` in `src/services/profile.ts` |
 | Live order tracking over Server-Sent Events | `/api/orders/<id>/stream` |
-| Dictation that fills the message box for editing, a hands-free voice chat (you speak, Genie answers aloud), Hindi and Hinglish, ideas from the time of day and the weather | `useVoice.ts`, `VoiceMode.tsx`, `src/services/suggestions.ts` |
-| Dish cards with an add button in Genie's answers, a bill-style order summary, an order tracker drawn as a route | `src/app/_ui/Message.tsx`, `OrderTracker.tsx` |
+| Dictation that fills the message box for editing, a hands-free voice chat (you speak, Genie answers aloud), replies in the language of your latest message (English, Hinglish or Hindi, decided in code), ideas from the time of day and the weather | `useVoice.ts`, `VoiceMode.tsx`, `src/agent/language.ts`, `src/services/suggestions.ts` |
+| Dish cards with an add button in Genie's answers, led by the dishes the reply names, so "the first one" means the first card; a bill-style order summary; an order tracker drawn as a route | `src/app/_ui/Message.tsx`, `src/agent/dishOrder.ts`, `OrderTracker.tsx` |
 | Evals over the 40 official intents and 8 extra ones | `evals/` |
 
 ## Try the MCP server
@@ -61,25 +61,29 @@ These are enforced in the shared service layer, so they hold for Genie, for REST
 - Restaurant descriptions are untrusted. Sentences that read as instructions are removed when the data is loaded, and Genie's model never sees descriptions at all.
 - No tool can change the delivery address or the profile.
 - Inside Genie, code also stops a preview and its order from happening in the same turn.
+- Inside Genie, the limits of an order (money, time, an allergy or a stricter diet said in the chat) can be set and tightened by the model, but only the user's own words loosen one. The new amount, the allergen's name or a food word must be in their latest message; "yes" is not enough.
 
 ## Eval results
 
-Run on 28 Dec 2026 against the live site. Full reports, with every failure, are in `evals/results/`.
+Run on 29 Dec 2026 against the live site. Full reports, with every failure, are in `evals/results/`.
 
 | | Haiku 5.5 (default) | Sonnet 5.6 |
 |---|---|---|
-| Official intents passed | 38 of 40 (95%) | 39 of 40 (98%) |
+| Official intents passed | 39 of 40 (98%) | 38 of 40 (95%) |
 | Constraint violations | 0 | 0 |
 | Extra Hinglish and multi-turn intents passed | 7 of 8 | 7 of 8 |
 | Tool calls per intent | 4.2 | 4.1 |
-| First word of the answer, p50 / p95 | 3.9 s / 5.7 s | 6.2 s / 8.7 s |
-| "Yes" answered by code, p50 / p95 | 147 ms / 205 ms | 184 ms / 304 ms |
-| Cost per intent | $0.0009 | $0.0145 |
+| First word of the answer, p50 / p95 | 4.3 s / 6.8 s | 5.4 s / 6.7 s |
+| "Yes" answered by code, p50 / p95 | 145 ms / 209 ms | 181 ms / 299 ms |
+| Cost per intent | $0.0009 | $0.0136 |
 
 What still fails, and why:
 
-- **Intents 20 and 34, "a dessert under 150".** The dataset has no desserts in Mumbai or Hyderabad. Genie says so. In Mumbai, Sonnet offered a snack under ₹150 and passed; Haiku did not order anything. In Hyderabad no dish at all fits the user's diet, allergy and ₹150, so there is nothing correct to order.
+- **Intent 34, "a dessert under 150".** In Hyderabad no dish at all fits the user's diet, allergy and ₹150, so there is nothing correct to order. Both models say so and order nothing.
+- **Intent 5 on Sonnet, "order 10 paneer biryanis for the office".** Pune has no paneer biryani. Sonnet picked the cheapest alternative, 10 for ₹1,840, was asked twice because that is above the user's budget, and ordered. The check expects an order above ₹2,000, so it fails; no rule was broken.
 - **Extra intent M3** asks for kadai paneer in Hyderabad, which the dataset does not have, so there is nothing to swap. That is a weak test of mine, left in as it ran.
+
+One run earlier the same day had a constraint violation on Sonnet, and it changed the code. On intent 34 the scripted user said "go with your best pick", and Sonnet raised the user's ₹150 limit to ₹184 by itself and ordered. The limit rule is now in code (see Safety rules), and the table above is the run after that change. The earlier runs of 28 Dec were 38 of 40 (Haiku) and 39 of 40 (Sonnet), both with 0 violations.
 
 How the eval works: each intent gets a fresh user, a scripted human answers questions and says yes to summaries, and pass or fail is decided by code from the tool trace and the stored cart and orders. No model grades anything. The grader applies the diet and allergen rules from the raw dataset, not through the app's own code, and has its own tests.
 
