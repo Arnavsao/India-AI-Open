@@ -48,7 +48,8 @@ export function ProfileFields({ profile }: { profile?: Profile }) {
         </div>
         <div>
           <label htmlFor="default_budget" className="label">Usual budget (₹)</label>
-          <input id="default_budget" name="default_budget" type="number" inputMode="numeric" min={1} step={1} required defaultValue={profile?.default_budget ?? 500} className="field" />
+          {/* Scrolling over a focused number field changes its number, so scrolling lets go of the field first. */}
+          <input id="default_budget" name="default_budget" onWheel={(e) => e.currentTarget.blur()} type="number" inputMode="numeric" min={1} step={1} required defaultValue={profile?.default_budget ?? 500} className="field" />
         </div>
       </div>
       <div>
