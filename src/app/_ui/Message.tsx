@@ -8,6 +8,7 @@ import type { CartView } from "@/services/cart";
 import type { OrderPreview, OrderView } from "@/services/orders";
 import { api, messageOf, rupees } from "./api";
 import { Warning } from "./CartPanel";
+import { namedFirst } from "./dishOrder";
 import { CuisineTile, Icon, Star, VegMark } from "./icons";
 import { OrderTracker } from "./OrderTracker";
 import { richLines } from "./richText";
@@ -113,6 +114,7 @@ function Trace({ tools }: { tools: ToolPart[] }) {
 }
 
 type Found = { dish: DishView; restaurant: { id: string; name: string; cuisine: string; is_open: boolean } };
+const MAX_CARDS = 12;
 
 // The dishes of the latest search or menu, flattened for the cards. Dishes the profile blocks are left out.
 function dishesFound(tools: ToolPart[]): Found[] {
@@ -122,7 +124,7 @@ function dishesFound(tools: ToolPart[]): Found[] {
   const groups = getToolName(part) === "get_menu"
     ? [{ restaurant: (data as MenuView).restaurant, dishes: (data as MenuView).dishes }]
     : (data as SearchResult).restaurants.map((r) => ({ restaurant: r, dishes: r.matching_dishes }));
-  return groups.flatMap(({ restaurant, dishes }) => dishes.filter((d) => d.allowed).map((dish) => ({ dish, restaurant }))).slice(0, 12);
+  return groups.flatMap(({ restaurant, dishes }) => dishes.filter((d) => d.allowed).map((dish) => ({ dish, restaurant })));
 }
 
 // One dish, the way a delivery app shows it: the food mark, the rating, the price, and a button that adds it.
@@ -273,8 +275,8 @@ export function Message({ message, last, busy, cart, liveOrder, minutes, onSend,
   const question = asked && outputOf(asked)?.ok ? (asked.input as AskInput) : null;
   const order = placed?.ok ? (placed.data as OrderView) : null;
   const reconfirmId = placed?.error?.code === "RECONFIRMATION_REQUIRED" ? (placePart!.input as { confirmation_id: string }).confirmation_id : null;
-  const dishes = previewData || order ? [] : dishesFound(tools);
   const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("").trim();
+  const dishes = previewData || order ? [] : namedFirst(dishesFound(tools), text).slice(0, MAX_CARDS);
   // The reply has started but has nothing to show yet.
   const waiting = last && busy && tools.length === 0 && !text;
 
