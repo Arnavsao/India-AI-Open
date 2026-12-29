@@ -5,6 +5,7 @@ import { getCart } from "@/services/cart";
 import type { OrderView } from "@/services/orders";
 import { listOrders, pendingConfirmation } from "@/services/orders";
 import { usuals } from "@/services/profile";
+import { languageOf } from "./language";
 import type { GenieMessage, ToolOutput } from "./types";
 
 export type Pending = NonNullable<Awaited<ReturnType<typeof pendingConfirmation>>>;
@@ -64,7 +65,8 @@ export function dishesShown(messages: GenieMessage[]): string[] {
   return [];
 }
 
-export function contextText(profile: Profile, ctx: TurnContext, shown: string[], now: Date): string {
+// latest is the user's newest message: it decides the language of the reply.
+export function contextText(profile: Profile, ctx: TurnContext, shown: string[], now: Date, latest: string): string {
   const limits = Object.keys(ctx.cart.constraints).length > 0 ? JSON.stringify(ctx.cart.constraints) : "none";
   const favourites = ctx.usuals.map((u) => `${u.dish_id} ${u.name} from ${u.restaurant_name} (${u.restaurant_id}), ordered ${u.times_ordered}x`);
   const lines = [
@@ -85,5 +87,8 @@ export function contextText(profile: Profile, ctx: TurnContext, shown: string[],
     });
     lines.push(`Dishes from your last search, in order: ${dishes.join("; ")}.`);
   }
+  const language = languageOf(latest);
+  const how = { English: "", Hinglish: " (Hindi in Latin letters, the way they wrote it)", Hindi: " (in Devanagari script)" }[language];
+  lines.push(`The user's latest message is in ${language}. Reply in ${language}${how}, whatever language the earlier turns were in.`);
   return lines.join("\n");
 }
