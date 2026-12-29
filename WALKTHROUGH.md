@@ -55,7 +55,7 @@ Intent 34, "a dessert under 150", on Sonnet, in a run on 29 Dec.
 - **What happened.** Hyderabad has no dessert under ₹150. Genie said so, the scripted user said "go with your best pick", and Sonnet called `set_constraints` with ₹184 in place of the user's ₹150, added a ₹184 dish and ordered it after a yes. The eval counted a constraint violation. Haiku had none.
 - **Why it could happen.** "Limits already set stay in force" was a sentence in the prompt. `set_constraints` replaces every limit on each call, so a model could raise one, or drop an allergy said in the chat by leaving it out.
 - **The change.** `loosenedWithoutAsking` in `src/agent/limits.ts` compares the limits before and after. Setting and tightening always pass. A raise or removal passes only if the user's latest message has the new amount; dropping an allergy only if it names the allergen; relaxing a diet only if it has a food word. Otherwise `checkGates` in `src/agent/tools.ts` refuses with `LIMIT_IS_THE_USERS`. The test is "only the user's own words loosen a limit" in `tests/integration/genie.test.ts`.
-- **The result.** The next run had 0 violations on both models. On intent 34 Sonnet now says nothing fits and orders nothing.
+- **The result.** Both full runs since then had 0 violations on both models. On intent 34 Sonnet now says nothing fits and orders nothing.
 - **What it does not cover.** An outside MCP client calls `set_constraints` on the user's behalf, and the server has no user message to check, so this gate is in Genie only.
 
 ## Why is the reply language decided in code?
@@ -69,6 +69,14 @@ The word list leaves out Hindi words that are also English words ("do", "to", "m
 ## Why do the dish cards not follow the search order?
 
 The search returns dishes restaurant by restaurant, and Genie usually recommends one dish from each. The first cards were then all from one restaurant, and not the dishes in the reply. `namedFirst` in `src/agent/dishOrder.ts` puts the dishes the reply names first, in the order it names them. The same function orders the list the model gets in its context (`dishesShown` in `src/agent/context.ts`), so "the first one" means the first card on screen.
+
+## What broke under parallel requests?
+
+Sending 12 to 16 chat requests at once, one or two sometimes hung until the 60 second function limit. The event timings showed the stall came before the model was called, so it was the database step.
+
+The driver, postgres.js, sends up to 100 queries down one connection without waiting for the answers. Supabase's transaction pooler lends a server connection per transaction and does not cope with that. Against the live pooler, 16 request-shaped workloads at a time, 206 of 208 hung with the default and none of 928 hung with `max_pipeline: 1` in `src/db/client.ts`. (Two of the 928 ended in an error that did not come back when I ran it again; I did not find its cause.) On the live site after the change, 48 of 48 parallel conversations finished. The cost is that a sixth query waits for one of the five connections.
+
+No local test covers this: it needs the real pooler.
 
 ## What would I do next?
 
