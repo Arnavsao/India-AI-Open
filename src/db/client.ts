@@ -13,6 +13,10 @@ const url = process.env.DATABASE_URL || "postgres://missing-database-url.invalid
 export let sql = postgres(url, {
   prepare: false, // required for Supabase's connection pooler
   max: 5,
+  // One query at a time on each connection. The driver's default sends up to 100 without waiting for answers, and
+  // Supabase's pooler, which lends a server connection per transaction, then loses track: under parallel requests
+  // queries waited forever.
+  max_pipeline: 1,
   connect_timeout: 5, // seconds
   idle_timeout: 20, // seconds
 });
