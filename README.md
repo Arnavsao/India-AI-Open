@@ -1,11 +1,14 @@
 # Twiggy Genie
 
+[![Watch the Twiggy Genie demo video on YouTube](docs/demo-thumbnail.png)](https://youtu.be/Xu0Uwb3qLCk)
+
 Twiggy Genie is a food-ordering backend with a remote MCP server, so any AI assistant can search restaurants, build a cart and place orders for a signed-in user through 12 typed tools.
 
 Genie is the built-in chat agent, running on Claude through the Vercel AI SDK. It has a live cart, live order tracking, voice, and Hindi and Hinglish support, and it places an order only after you say yes.
 
 The safety rules are enforced in code, not in the prompt: dishes that break your allergies or diet cannot enter the cart, every order needs a one-time confirmation id tied to the exact cart, and orders above ₹2,000 or above your budget need a second yes.
 
+- **Demo video (4.5 min):** https://youtu.be/Xu0Uwb3qLCk
 - **App:** https://arnavsao-india-ai-open-submission.vercel.app
 - **MCP server:** `https://arnavsao-india-ai-open-submission.vercel.app/mcp` (Streamable HTTP, bearer token)
 - **How it is built:** [ARCHITECTURE.md](ARCHITECTURE.md)
